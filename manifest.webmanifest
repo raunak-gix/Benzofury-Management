@@ -1,0 +1,33 @@
+{
+  "name": "Benzofury FC Tactical Studio",
+  "short_name": "Benzofury FC",
+  "description": "11-a-Side Interactive Tactical Studio, Squad Profiles & Matchday Board for Benzofury FC (MSL 2027).",
+  "id": "/",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "orientation": "portrait-primary",
+  "background_color": "#05090f",
+  "theme_color": "#05090f",
+  "categories": ["sports", "productivity"],
+  "icons": [
+    {
+      "src": "/icons/icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "/icons/icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "/icons/icon-maskable-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "maskable"
+    }
+  ]
+}

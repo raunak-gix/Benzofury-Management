@@ -2,9 +2,16 @@
 <html lang="en">
 <head>
   <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
   <title>Benzofury FC — MSL 2027 Tactical Studio</title>
-  <link rel="icon" type="image/png" href="benzofury-logo.png" />
+  <link rel="icon" type="image/png" href="/benzofury-logo.png" />
+  <link rel="manifest" href="/manifest.webmanifest" />
+  <meta name="theme-color" content="#05090f" />
+  <meta name="mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="apple-mobile-web-app-title" content="Benzofury FC" />
+  <link rel="apple-touch-icon" href="/icons/apple-touch-icon.png" />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link
@@ -2398,6 +2405,47 @@
       text-align: center;
       line-height: 1.45;
     }
+
+    /* ================= PWA INSTALL CONTROLS ================= */
+    .install-app-btn {
+      display: none;
+      align-items: center;
+      gap: 6px;
+      height: 32px;
+      padding: 0 11px;
+      border-radius: 999px;
+      background: rgba(56, 189, 248, 0.14);
+      border: 1px solid var(--emerald-border);
+      color: #e0f2fe;
+      font-size: 11.5px;
+      font-weight: 700;
+      white-space: nowrap;
+      transition: all 0.16s ease;
+    }
+
+    .install-app-btn.is-visible {
+      display: inline-flex;
+    }
+
+    .install-app-btn:hover {
+      background: rgba(56, 189, 248, 0.24);
+      transform: translateY(-1px);
+    }
+
+    .auth-install-btn {
+      width: 100%;
+      height: 36px;
+      justify-content: center;
+    }
+
+    @media (display-mode: standalone) {
+      .app-shell {
+        padding-top: max(12px, env(safe-area-inset-top));
+        padding-bottom: max(24px, env(safe-area-inset-bottom));
+      }
+    }
+
+    button { touch-action: manipulation; }
   </style>
 </head>
 <body class="auth-locked">
@@ -2423,6 +2471,10 @@
           <span class="sync-dot"></span>
           <span id="sync-text">Synced</span>
         </div>
+        <button id="install-app-btn" class="install-app-btn" type="button" title="Install Benzofury FC as a mobile app">
+          <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v12"/><path d="m7 10 5 5 5-5"/><path d="M5 21h14"/></svg>
+          Install App
+        </button>
         <button id="undo-btn" class="btn" type="button" disabled title="Undo last change (Ctrl+Z)">
           <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 7v6h6"/><path d="M21 17a9 9 0 0 0-9-9 9 9 0 0 0-6 2.3L3 13"/></svg>
           Undo
@@ -3004,6 +3056,10 @@
         <button id="auth-submit" class="auth-submit" type="submit">Create Account &amp; Open Board</button>
       </form>
 
+      <button id="auth-install-btn" class="install-app-btn auth-install-btn" type="button">
+        <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v12"/><path d="m7 10 5 5 5-5"/><path d="M5 21h14"/></svg>
+        Install Benzofury FC App on Phone
+      </button>
       <p class="auth-footer">
         Credentials are saved securely in the cloud database. Every change is preserved so the next user starts right from the last saved stage.
       </p>
@@ -6002,7 +6058,70 @@
       });
     }
 
+    // PWA Service Worker & Install Prompt
+    let deferredInstallPrompt = null;
+    const isStandaloneApp = () =>
+      window.matchMedia('(display-mode: standalone)').matches || window.navigator.standalone === true;
+    const isIOSDevice = () => /iphone|ipad|ipod/i.test(navigator.userAgent);
+
+    function setInstallButtonsVisible(visible) {
+      document.querySelectorAll('#install-app-btn, #auth-install-btn').forEach((btn) => {
+        btn.classList.toggle('is-visible', Boolean(visible));
+      });
+    }
+
+    async function triggerAppInstall() {
+      if (deferredInstallPrompt) {
+        deferredInstallPrompt.prompt();
+        const choice = await deferredInstallPrompt.userChoice;
+        if (choice && choice.outcome === 'accepted') {
+          showToast('Installing Benzofury FC app...');
+          setInstallButtonsVisible(false);
+        }
+        deferredInstallPrompt = null;
+        return;
+      }
+      if (isIOSDevice()) {
+        showToast('On iPhone: tap Share \u2192 "Add to Home Screen" to install Benzofury FC');
+      } else {
+        showToast('Open browser menu \u2192 "Install app" or "Add to Home screen"');
+      }
+    }
+
+    function initPWA() {
+      if ('serviceWorker' in navigator && window.location.protocol !== 'file:') {
+        navigator.serviceWorker.register('/sw.js', { scope: '/' }).catch(() => {});
+      }
+
+      document.querySelectorAll('#install-app-btn, #auth-install-btn').forEach((btn) => {
+        btn.addEventListener('click', triggerAppInstall);
+      });
+
+      if (isStandaloneApp()) {
+        setInstallButtonsVisible(false);
+        return;
+      }
+
+      window.addEventListener('beforeinstallprompt', (e) => {
+        e.preventDefault();
+        deferredInstallPrompt = e;
+        setInstallButtonsVisible(true);
+      });
+
+      window.addEventListener('appinstalled', () => {
+        deferredInstallPrompt = null;
+        setInstallButtonsVisible(false);
+        showToast('Benzofury FC installed on your device!');
+      });
+
+      // iOS Safari doesn't fire beforeinstallprompt, so expose the helpful hint button directly.
+      if (isIOSDevice()) {
+        setInstallButtonsVisible(true);
+      }
+    }
+
     window.addEventListener('DOMContentLoaded', () => {
+      initPWA();
       initAuthAndApp();
     });
   </script>

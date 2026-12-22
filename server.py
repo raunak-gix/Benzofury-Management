@@ -390,6 +390,57 @@ class TacticalStudioHandler(BaseHTTPRequestHandler):
             self.wfile.write(body)
             return
 
+        if path == "/manifest.webmanifest":
+            manifest_path = BASE_DIR / "manifest.webmanifest"
+            if not manifest_path.is_file():
+                self.send_json(HTTPStatus.NOT_FOUND, {"error": "Not found."})
+                return
+            body = manifest_path.read_bytes()
+            self.send_response(HTTPStatus.OK)
+            self.send_header("Content-Type", "application/manifest+json; charset=utf-8")
+            self.send_header("Content-Length", str(len(body)))
+            self.send_header("Cache-Control", "no-cache")
+            self.send_header("X-Content-Type-Options", "nosniff")
+            self.end_headers()
+            self.wfile.write(body)
+            return
+
+        if path == "/sw.js":
+            sw_path = BASE_DIR / "sw.js"
+            if not sw_path.is_file():
+                self.send_json(HTTPStatus.NOT_FOUND, {"error": "Not found."})
+                return
+            body = sw_path.read_bytes()
+            self.send_response(HTTPStatus.OK)
+            self.send_header("Content-Type", "application/javascript; charset=utf-8")
+            self.send_header("Content-Length", str(len(body)))
+            self.send_header("Cache-Control", "no-cache")
+            self.send_header("Service-Worker-Allowed", "/")
+            self.send_header("X-Content-Type-Options", "nosniff")
+            self.end_headers()
+            self.wfile.write(body)
+            return
+
+        if path in (
+            "/icons/icon-192.png",
+            "/icons/icon-512.png",
+            "/icons/icon-maskable-512.png",
+            "/icons/apple-touch-icon.png",
+        ):
+            icon_path = BASE_DIR / path.lstrip("/")
+            if not icon_path.is_file():
+                self.send_json(HTTPStatus.NOT_FOUND, {"error": "Not found."})
+                return
+            body = icon_path.read_bytes()
+            self.send_response(HTTPStatus.OK)
+            self.send_header("Content-Type", "image/png")
+            self.send_header("Content-Length", str(len(body)))
+            self.send_header("Cache-Control", "public, max-age=86400")
+            self.send_header("X-Content-Type-Options", "nosniff")
+            self.end_headers()
+            self.wfile.write(body)
+            return
+
         if path in ("/", "/index.html"):
             if not INDEX_PATH.is_file():
                 self.send_json(HTTPStatus.NOT_FOUND, {"error": "index.html not found."})
