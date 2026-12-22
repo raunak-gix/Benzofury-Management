@@ -75,6 +75,8 @@ jobs:
                       '        <item name=\"android:statusBarColor\">#05090f</item>\n'
                       '        <item name=\"android:navigationBarColor\">#05090f</item>\n'
                       '        <item name=\"android:windowBackground\">#05090f</item>\n'
+                      '        <item name=\"android:windowOptOutEdgeToEdgeEnforcement\">true</item>\n'
+                      '        <item name=\"android:fitsSystemWindows\">true</item>\n'
                       '    </style>',
                       1,
                   )

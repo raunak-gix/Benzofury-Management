@@ -2440,9 +2440,32 @@
 
     @media (display-mode: standalone) {
       .app-shell {
-        padding-top: max(12px, env(safe-area-inset-top));
-        padding-bottom: max(24px, env(safe-area-inset-bottom));
+        padding-top: max(18px, calc(10px + env(safe-area-inset-top, 0px)));
+        padding-bottom: max(28px, calc(14px + env(safe-area-inset-bottom, 0px)));
       }
+    }
+
+    /* Native Android APK (edge-to-edge safe area clearance) */
+    body.is-native-app::after {
+      content: '';
+      position: fixed;
+      top: 0;
+      left: 0;
+      right: 0;
+      height: max(38px, env(safe-area-inset-top, 0px));
+      background: linear-gradient(180deg, #05090f 75%, rgba(5, 9, 15, 0.85) 100%);
+      z-index: 300;
+      pointer-events: none;
+    }
+
+    body.is-native-app .app-shell {
+      padding-top: max(48px, calc(12px + env(safe-area-inset-top, 0px)));
+      padding-bottom: max(36px, calc(18px + env(safe-area-inset-bottom, 0px)));
+    }
+
+    body.is-native-app .auth-overlay {
+      padding-top: max(52px, calc(20px + env(safe-area-inset-top, 0px)));
+      padding-bottom: max(32px, calc(20px + env(safe-area-inset-bottom, 0px)));
     }
 
     button { touch-action: manipulation; }
@@ -6081,6 +6104,20 @@
     }
 
     function initPWA() {
+      // Detect Capacitor / Android WebView so the top bar clears the status & notification bar.
+      const isNativeAndroidWebView =
+        Boolean(window.Capacitor && typeof window.Capacitor.isNativePlatform === 'function' && window.Capacitor.isNativePlatform()) ||
+        (/Android/i.test(navigator.userAgent) && /;\s*wv\)/i.test(navigator.userAgent));
+      if (isNativeAndroidWebView) {
+        document.body.classList.add('is-native-app');
+        try {
+          if (window.Capacitor && window.Capacitor.Plugins && window.Capacitor.Plugins.StatusBar) {
+            window.Capacitor.Plugins.StatusBar.setOverlaysWebView({ overlay: false }).catch(() => {});
+            window.Capacitor.Plugins.StatusBar.setBackgroundColor({ color: '#05090f' }).catch(() => {});
+          }
+        } catch (e) { /* ignore if StatusBar plugin unavailable */ }
+      }
+
       if ('serviceWorker' in navigator && window.location.protocol !== 'file:') {
         navigator.serviceWorker.register('/sw.js', { scope: '/' }).catch(() => {});
       }
