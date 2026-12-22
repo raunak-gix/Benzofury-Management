@@ -593,7 +593,7 @@
       border-radius: 14px;
       overflow: hidden;
       user-select: none;
-      touch-action: none;
+      touch-action: auto;
       background:
         repeating-linear-gradient(
           0deg,
@@ -671,9 +671,14 @@
       pointer-events: none;
     }
 
+    .pitch.is-drawing {
+      touch-action: none;
+    }
+
     .pitch.is-drawing .draw-canvas {
       pointer-events: auto;
       cursor: crosshair;
+      touch-action: none;
     }
 
     .attack-pill {
@@ -5566,6 +5571,7 @@
 
     canvas.addEventListener('pointerdown', (e) => {
       if (!drawActive) return;
+      e.preventDefault();
       canvas.setPointerCapture(e.pointerId);
       const r = canvas.getBoundingClientRect();
       currentStroke = {
@@ -5578,6 +5584,7 @@
 
     canvas.addEventListener('pointermove', (e) => {
       if (!drawActive || !currentStroke) return;
+      e.preventDefault();
       const r = canvas.getBoundingClientRect();
       const pt = { x: (e.clientX - r.left) / r.width, y: (e.clientY - r.top) / r.height };
       if (currentStroke.tool === 'arrow') {
