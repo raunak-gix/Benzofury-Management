@@ -1,0 +1,14 @@
+# Local database & session data (contains user accounts and session tokens)
+data/
+*.db
+*.db-wal
+*.db-shm
+
+# Python caches
+__pycache__/
+*.pyc
+*.pyo
+
+# Environment / local secrets
+.env
+.env.*
