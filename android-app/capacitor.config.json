@@ -1,0 +1,33 @@
+{
+  "appId": "com.benzofuryfc.tacticalstudio",
+  "appName": "Benzofury FC",
+  "webDir": "www",
+  "backgroundColor": "#05090f",
+  "server": {
+    "url": "https://benzofury-management.vercel.app",
+    "cleartext": false,
+    "allowNavigation": [
+      "benzofury-management.vercel.app",
+      "*.supabase.co"
+    ]
+  },
+  "android": {
+    "backgroundColor": "#05090f",
+    "allowMixedContent": false,
+    "captureInput": true
+  },
+  "plugins": {
+    "SplashScreen": {
+      "launchShowDuration": 1200,
+      "launchAutoHide": true,
+      "backgroundColor": "#05090f",
+      "androidScaleType": "CENTER_INSIDE",
+      "showSpinner": false
+    },
+    "StatusBar": {
+      "style": "DARK",
+      "backgroundColor": "#05090f",
+      "overlaysWebView": false
+    }
+  }
+}

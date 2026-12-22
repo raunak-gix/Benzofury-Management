@@ -12,3 +12,8 @@ __pycache__/
 # Environment / local secrets
 .env
 .env.*
+
+# Capacitor / Android generated build outputs
+android-app/node_modules/
+android-app/android/
+*.apk
