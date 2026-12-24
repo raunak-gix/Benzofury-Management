@@ -5052,6 +5052,7 @@
       display: flex;
       align-items: center;
       justify-content: center;
+      overflow: hidden;
       opacity: 1;
       transition: opacity 0.55s ease;
     }
@@ -5065,10 +5066,15 @@
       object-fit: contain;
       background: #000000;
       pointer-events: none;
+      filter: contrast(1.08) brightness(0.96);
     }
     @media (orientation: portrait) {
       .splash-video {
         object-fit: cover;
+        transform: scale(1.38);
+        transform-origin: center center;
+        -webkit-mask-image: radial-gradient(ellipse 68% 42% at center, #000 58%, transparent 94%);
+        mask-image: radial-gradient(ellipse 68% 42% at center, #000 58%, transparent 94%);
       }
     }
     .fs-subs-head {
