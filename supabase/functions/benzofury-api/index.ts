@@ -2,21 +2,56 @@ import "jsr:@supabase/functions-js/edge-runtime.d.ts";
 
 const SUPABASE_URL = Deno.env.get("SUPABASE_URL") ?? "";
 const SERVICE_ROLE_KEY = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") ?? "";
+const GEMINI_API_KEY = (Deno.env.get("GEMINI_API_KEY") ?? "").trim();
+const GEMINI_MODEL = (Deno.env.get("GEMINI_MODEL") ?? "gemini-3.5-flash-lite").trim() || "gemini-3.5-flash-lite";
 
 const SESSION_COOKIE_NAME = "bf_session";
 const SESSION_MAX_AGE = 60 * 60 * 24 * 30; // 30 days
 const PBKDF2_ITERATIONS = 100_000;
-const MAX_BODY_BYTES = 2 * 1024 * 1024;
+const MAX_BODY_BYTES = 12 * 1024 * 1024; // 12 MB (multiple compressed photos)
+
+const GOOGLE_SHEET_CSV_URL =
+  "https://docs.google.com/spreadsheets/d/1fI7XU-HJFhWLc6kZuFqGDuLxE0Wu_mXP_yKYgQMOpu8/export?format=csv";
 
 const USERNAME_RE = /^[A-Za-z0-9][A-Za-z0-9 ._-]{1,23}$/;
+const PRACTICE_PHOTO_NAME_RE = /^[a-zA-Z0-9_-]+\.(?:jpg|jpeg|png|webp)$/;
+const PRACTICE_DATA_URL_RE = /^data:image\/(jpeg|jpg|png|webp);base64,(.+)$/is;
+const MAX_PRACTICE_PHOTOS = 20;
+const MAX_PRACTICE_PHOTO_BYTES = 6 * 1024 * 1024;
+const VALID_ARCHIVE_SEASONS = new Set(["2025", "2026"]);
 const VALID_PRIMARY_POS = new Set(["GK", "DEF", "MID", "FWD"]);
 const VALID_FEET = new Set(["Right", "Left", "Both"]);
+const VALID_AVAILABILITY = new Set(["FIT", "INJURED", "DOUBTFUL"]);
 const VALID_SPECIFIC_ROLES = new Set([
   "GK", "CB", "LCB", "RCB", "LB", "RB", "LWB", "RWB",
   "CDM", "CM", "LCM", "RCM", "CAM", "LAM", "RAM", "LM", "RM",
   "LW", "RW", "CF", "ST",
 ]);
 const POS_ORDER: Record<string, number> = { GK: 0, DEF: 1, MID: 2, FWD: 3 };
+const SHEET_NAME_ALIASES: Record<string, string> = {
+  "sujay das": "sujoy",
+  "sujoy das": "sujoy",
+  "md ashik akhtaar": "ashik",
+  "md ashik akhtar": "ashik",
+  "asifur rahaman": "sub-6",
+  "gaurav bhujal": "sub-1",
+  "kumarjeet mukherjee": "sub-2",
+  "rishav sha": "sub-3",
+  "rittik mandal": "sub-4",
+  "sourin bhunia": "sub-5",
+  "suman bera": "sub-7",
+  "sloke das": "sub-8",
+  "ritav maity": "sub-9",
+  "aryan das": "aryan",
+  "aryan": "aryan",
+};
+const SHEET_ROLE_MAP: Record<string, string> = {
+  GK: "GK", GOALKEEPER: "GK",
+  CB: "CB", LCB: "LCB", RCB: "RCB", LB: "LB", RB: "RB", LWB: "LWB", RWB: "RWB",
+  CDM: "CDM", DM: "CDM", CM: "CM", LCM: "LCM", RCM: "RCM",
+  CAM: "CAM", AM: "CAM", LAM: "LAM", RAM: "RAM", LM: "LM", RM: "RM",
+  LW: "LW", RW: "RW", CF: "CF", ST: "ST", SS: "CF",
+};
 
 function jsonResponse(
   status: number,
@@ -77,6 +112,16 @@ function hexToBytes(hex: string): Uint8Array {
   return out;
 }
 
+function base64ToBytes(b64: string): Uint8Array {
+  const clean = b64.replace(/\s+/g, "");
+  const bin = atob(clean);
+  const out = new Uint8Array(bin.length);
+  for (let i = 0; i < bin.length; i++) {
+    out[i] = bin.charCodeAt(i);
+  }
+  return out;
+}
+
 function timingSafeEqualHex(a: string, b: string): boolean {
   if (a.length !== b.length) return false;
   let diff = 0;
@@ -86,13 +131,19 @@ function timingSafeEqualHex(a: string, b: string): boolean {
   return diff === 0;
 }
 
-function generateToken(): string {
-  const bytes = new Uint8Array(32);
+function generateToken(byteLen = 32): string {
+  const bytes = new Uint8Array(byteLen);
   crypto.getRandomValues(bytes);
   return btoa(String.fromCharCode(...bytes))
     .replace(/\+/g, "-")
     .replace(/\//g, "_")
     .replace(/=+$/, "");
+}
+
+function randomHex(byteLen = 5): string {
+  const bytes = new Uint8Array(byteLen);
+  crypto.getRandomValues(bytes);
+  return bytesToHex(bytes);
 }
 
 async function hashPassword(password: string, saltHex?: string): Promise<{ saltHex: string; hashHex: string }> {
@@ -138,6 +189,53 @@ async function rest<T = unknown>(
   return { ok: res.ok, status: res.status, data, headers: res.headers };
 }
 
+// ---------------- Supabase Storage Helpers (practice-photos) ----------------
+async function storageUpload(fname: string, bytes: Uint8Array, contentType: string): Promise<boolean> {
+  const res = await fetch(`${SUPABASE_URL}/storage/v1/object/practice-photos/${encodeURIComponent(fname)}`, {
+    method: "POST",
+    headers: {
+      apikey: SERVICE_ROLE_KEY,
+      Authorization: `Bearer ${SERVICE_ROLE_KEY}`,
+      "Content-Type": contentType,
+      "x-upsert": "true",
+    },
+    body: bytes,
+  });
+  return res.ok;
+}
+
+async function storageDownload(fname: string): Promise<{ ok: boolean; bytes?: Uint8Array; contentType?: string }> {
+  const res = await fetch(`${SUPABASE_URL}/storage/v1/object/practice-photos/${encodeURIComponent(fname)}`, {
+    method: "GET",
+    headers: {
+      apikey: SERVICE_ROLE_KEY,
+      Authorization: `Bearer ${SERVICE_ROLE_KEY}`,
+    },
+  });
+  if (!res.ok) return { ok: false };
+  const ab = await res.arrayBuffer();
+  return {
+    ok: true,
+    bytes: new Uint8Array(ab),
+    contentType: res.headers.get("content-type") ?? "image/jpeg",
+  };
+}
+
+async function storageDeleteMany(fnames: string[]): Promise<void> {
+  const clean = fnames.filter((f) => PRACTICE_PHOTO_NAME_RE.test(f));
+  if (clean.length === 0) return;
+  await fetch(`${SUPABASE_URL}/storage/v1/object/practice-photos`, {
+    method: "DELETE",
+    headers: {
+      apikey: SERVICE_ROLE_KEY,
+      Authorization: `Bearer ${SERVICE_ROLE_KEY}`,
+      "Content-Type": "application/json",
+    },
+    body: JSON.stringify({ prefixes: clean }),
+  }).catch(() => {});
+}
+
+// ---------------- Types ----------------
 interface UserRow {
   id: number;
   username: string;
@@ -180,6 +278,32 @@ interface PlayerRow {
   defending: number;
   stamina: number;
   notes: string;
+  instagram_url?: string;
+  contact?: string;
+  availability?: string;
+  sheet_positions?: string;
+  updated_by: string | null;
+  updated_at: string | null;
+}
+
+interface ArchiveRow {
+  season: string;
+  payload_json: Record<string, unknown> | null;
+  updated_by: string | null;
+  updated_at: string | null;
+}
+
+interface PracticeRow {
+  id: string;
+  title: string;
+  session_date: string;
+  focus: string;
+  general_notes: string;
+  player_notes_json: Array<Record<string, unknown>> | null;
+  photos_json: Array<Record<string, unknown>> | null;
+  sort_order: number;
+  created_by: string | null;
+  created_at: string | null;
   updated_by: string | null;
   updated_at: string | null;
 }
@@ -229,6 +353,27 @@ function serializePlayer(row: PlayerRow) {
     defending: Number(row.defending),
     stamina: Number(row.stamina),
     notes: row.notes,
+    instagramUrl: row.instagram_url ?? "",
+    contact: row.contact ?? "",
+    availability: row.availability ?? "FIT",
+    sheetPositions: row.sheet_positions ?? "",
+    updatedBy: row.updated_by,
+    updatedAt: row.updated_at,
+  };
+}
+
+function serializePracticeSession(row: PracticeRow) {
+  return {
+    id: row.id,
+    title: row.title,
+    sessionDate: row.session_date ?? "",
+    focus: row.focus ?? "",
+    generalNotes: row.general_notes ?? "",
+    playerNotes: Array.isArray(row.player_notes_json) ? row.player_notes_json : [],
+    photos: Array.isArray(row.photos_json) ? row.photos_json : [],
+    sortOrder: Number(row.sort_order ?? 0),
+    createdBy: row.created_by,
+    createdAt: row.created_at,
     updatedBy: row.updated_by,
     updatedAt: row.updated_at,
   };
@@ -240,6 +385,107 @@ function clampStat(value: unknown, fallback: number): number {
   return Math.max(1, Math.min(99, Math.round(n)));
 }
 
+function extractPracticePhotoName(url: unknown): string | null {
+  if (typeof url !== "string") return null;
+  for (const prefix of ["/api/practice-photos/", "/practice-photos/"]) {
+    if (url.startsWith(prefix)) {
+      const fn = url.slice(prefix.length).split("?", 1)[0];
+      return PRACTICE_PHOTO_NAME_RE.test(fn) ? fn : null;
+    }
+  }
+  return null;
+}
+
+function normalizePracticePlayerNotes(raw: unknown): Array<{ playerId: string; tag: string; note: string }> {
+  if (!Array.isArray(raw)) return [];
+  const validTags = new Set(["", "Great", "Improved", "Focus", "Fitness", "Injury"]);
+  const seen = new Set<string>();
+  const out: Array<{ playerId: string; tag: string; note: string }> = [];
+  for (const item of raw.slice(0, 40)) {
+    if (!item || typeof item !== "object") continue;
+    const obj = item as Record<string, unknown>;
+    const pid = String(obj.playerId ?? "").trim().slice(0, 40);
+    if (!pid || seen.has(pid)) continue;
+    seen.add(pid);
+    const rawTag = String(obj.tag ?? "").trim().slice(0, 24);
+    out.push({
+      playerId: pid,
+      tag: validTags.has(rawTag) ? rawTag : "",
+      note: String(obj.note ?? "").trim().slice(0, 2000),
+    });
+  }
+  return out;
+}
+
+async function normalizePracticePhotos(
+  rawPhotos: unknown,
+  existingPhotos: Array<Record<string, unknown>>,
+  actorName: string,
+  nowIso: string,
+): Promise<{ photos: Array<Record<string, unknown>>; removedFiles: string[] }> {
+  const existingById = new Map<string, Record<string, unknown>>();
+  const oldFiles = new Set<string>();
+  for (const p of existingPhotos) {
+    if (!p || typeof p !== "object") continue;
+    existingById.set(String(p.id ?? ""), p);
+    const fn = extractPracticePhotoName(p.url);
+    if (fn) oldFiles.add(fn);
+  }
+
+  const out: Array<Record<string, unknown>> = [];
+  const keptFiles = new Set<string>();
+  if (Array.isArray(rawPhotos)) {
+    for (const item of rawPhotos.slice(0, MAX_PRACTICE_PHOTOS)) {
+      if (!item || typeof item !== "object") continue;
+      const obj = item as Record<string, unknown>;
+      const pid = String(obj.id ?? "").trim().slice(0, 40) || `ph-${randomHex(6)}`;
+      const caption = String(obj.caption ?? "").trim().slice(0, 200);
+      const existingFn = extractPracticePhotoName(obj.url);
+      if (existingFn && oldFiles.has(existingFn)) {
+        keptFiles.add(existingFn);
+        const prev = existingById.get(pid) ?? {};
+        out.push({
+          id: pid,
+          url: `/api/practice-photos/${existingFn}`,
+          caption,
+          uploadedBy: String(prev.uploadedBy ?? obj.uploadedBy ?? actorName).slice(0, 48),
+          uploadedAt: String(prev.uploadedAt ?? obj.uploadedAt ?? nowIso).slice(0, 40),
+        });
+        continue;
+      }
+
+      const src = String(obj.dataUrl ?? (typeof obj.url === "string" && obj.url.startsWith("data:image/") ? obj.url : "")).trim();
+      const match = PRACTICE_DATA_URL_RE.exec(src);
+      if (!match) continue;
+      const extRaw = match[1].toLowerCase();
+      const ext = extRaw === "jpeg" || extRaw === "jpg" ? "jpg" : extRaw;
+      const contentType = ext === "jpg" ? "image/jpeg" : `image/${ext}`;
+      let bytes: Uint8Array;
+      try {
+        bytes = base64ToBytes(match[2]);
+      } catch {
+        continue;
+      }
+      if (bytes.length === 0 || bytes.length > MAX_PRACTICE_PHOTO_BYTES) continue;
+      const fname = `ps-${Math.floor(Date.now() / 1000)}-${randomHex(5)}.${ext}`;
+      const ok = await storageUpload(fname, bytes, contentType);
+      if (!ok) continue;
+      keptFiles.add(fname);
+      out.push({
+        id: pid,
+        url: `/api/practice-photos/${fname}`,
+        caption,
+        uploadedBy: actorName.slice(0, 48),
+        uploadedAt: nowIso,
+      });
+    }
+  }
+
+  const removedFiles = [...oldFiles].filter((f) => !keptFiles.has(f));
+  return { photos: out, removedFiles };
+}
+
+// ---------------- Auth Helpers ----------------
 async function cleanExpiredSessions(): Promise<void> {
   const nowIso = encodeURIComponent(new Date().toISOString());
   await rest(`sessions?expires_at=lte.${nowIso}`, { method: "DELETE" });
@@ -247,7 +493,7 @@ async function cleanExpiredSessions(): Promise<void> {
 
 async function createSession(userId: number, remember: boolean): Promise<string> {
   await cleanExpiredSessions();
-  const token = generateToken();
+  const token = generateToken(32);
   const ms = remember ? SESSION_MAX_AGE * 1000 : 24 * 60 * 60 * 1000;
   const expiresAt = new Date(Date.now() + ms).toISOString();
   await rest("sessions", {
@@ -281,27 +527,276 @@ async function getBoardMeta(): Promise<BoardStateRow | null> {
   return res.ok && res.data && res.data[0] ? res.data[0] : null;
 }
 
-async function appendEditLog(revision: number, user: UserRow, action: string, createdAt: string): Promise<void> {
+// Login-only edit_log (register / sign in / sign out)
+async function logAuthEvent(userId: number | null, username: string, action: string, createdAt: string): Promise<void> {
   await rest("edit_log", {
     method: "POST",
     body: JSON.stringify({
-      revision,
-      user_id: user.id,
-      username: user.display_name,
-      action: action.slice(0, 160),
+      revision: 0,
+      user_id: userId,
+      username,
+      action: action.slice(0, 80),
       created_at: createdAt,
     }),
   });
-  // Keep latest 100 entries.
-  const oldRes = await rest<Array<{ id: number }>>(
-    "edit_log?select=id&order=id.desc&offset=100&limit=50",
-  );
+  const oldRes = await rest<Array<{ id: number }>>("edit_log?select=id&order=id.desc&offset=100&limit=50");
   if (oldRes.ok && oldRes.data && oldRes.data.length > 0) {
     const ids = oldRes.data.map((r) => r.id).join(",");
     await rest(`edit_log?id=in.(${ids})`, { method: "DELETE" });
   }
 }
 
+// ---------------- CSV / Google Sheet Sync ----------------
+function parseCsvRows(text: string): Record<string, string>[] {
+  const rows: string[][] = [];
+  let row: string[] = [];
+  let cur = "";
+  let inQuotes = false;
+  for (let i = 0; i < text.length; i++) {
+    const ch = text[i];
+    if (inQuotes) {
+      if (ch === '"' && text[i + 1] === '"') {
+        cur += '"';
+        i++;
+      } else if (ch === '"') {
+        inQuotes = false;
+      } else {
+        cur += ch;
+      }
+    } else if (ch === '"') {
+      inQuotes = true;
+    } else if (ch === ",") {
+      row.push(cur);
+      cur = "";
+    } else if (ch === "\n") {
+      row.push(cur);
+      rows.push(row);
+      row = [];
+      cur = "";
+    } else if (ch !== "\r") {
+      cur += ch;
+    }
+  }
+  if (cur.length > 0 || row.length > 0) {
+    row.push(cur);
+    rows.push(row);
+  }
+  if (rows.length < 2) return [];
+  const headers = rows[0].map((h) => h.trim());
+  return rows.slice(1).map((cols) => {
+    const obj: Record<string, string> = {};
+    headers.forEach((h, idx) => { obj[h] = (cols[idx] ?? "").trim(); });
+    return obj;
+  });
+}
+
+function sanitizeInstagramUrl(raw: string): string {
+  const url = String(raw ?? "").trim();
+  if (!url) return "";
+  return /^https:\/\/(www\.)?instagram\.com\/[^\s]+$/i.test(url) ? url.slice(0, 260) : "";
+}
+
+function parseSheetPositions(raw: string): { first: string | null; rest: string[] } {
+  const tokens = raw.split(/[,;/]+/).map((t) => t.trim().toUpperCase()).filter(Boolean);
+  const mapped: string[] = [];
+  for (const tok of tokens) {
+    const r = SHEET_ROLE_MAP[tok];
+    if (r && !mapped.includes(r)) mapped.push(r);
+  }
+  if (mapped.length === 0) return { first: null, rest: [] };
+  return { first: mapped[0], rest: mapped.slice(1) };
+}
+
+function roleToPrimaryPos(role: string, fallback: string): string {
+  const r = role.toUpperCase();
+  if (r === "GK") return "GK";
+  if (["CB", "LCB", "RCB", "LB", "RB", "LWB", "RWB"].includes(r)) return "DEF";
+  if (["ST", "CF", "LW", "RW"].includes(r)) return "FWD";
+  if (["CDM", "CM", "LCM", "RCM", "CAM", "LAM", "RAM", "LM", "RM"].includes(r)) return "MID";
+  return fallback;
+}
+
+async function syncPlayersFromSheet(actorName = "Google Sheet Sync") {
+  const resp = await fetch(GOOGLE_SHEET_CSV_URL, {
+    headers: { "User-Agent": "BenzofuryTacticalStudio/1.0" },
+  });
+  if (!resp.ok) {
+    throw new Error(`Google Sheet fetch failed (${resp.status})`);
+  }
+  const csvText = (await resp.text()).replace(/^\uFEFF/, "");
+  const rows = parseCsvRows(csvText);
+
+  const pRes = await rest<PlayerRow[]>("players?select=*");
+  const existingRows = pRes.ok && pRes.data ? pRes.data : [];
+  const byId = new Map<string, PlayerRow>();
+  const byName = new Map<string, string>();
+  for (const r of existingRows) {
+    byId.set(r.id, r);
+    byName.set(r.full_name.trim().toLowerCase(), r.id);
+  }
+
+  let matched = 0;
+  let updated = 0;
+  const nowIso = new Date().toISOString();
+
+  for (const row of rows) {
+    const sheetName = (row["Names"] ?? "").trim();
+    if (!sheetName) continue;
+    const norm = sheetName.toLowerCase();
+    const pid = SHEET_NAME_ALIASES[norm] ?? byName.get(norm);
+    if (!pid || !byId.has(pid)) continue;
+    matched++;
+    const ex = byId.get(pid)!;
+
+    const igUrl = sanitizeInstagramUrl(row["Instagram Links"] ?? "");
+    const contact = (row["Contact"] ?? "").replace(/[^\d+\-\s()]/g, "").trim().slice(0, 32);
+    const availRaw = (row["Availability"] ?? "").trim().toUpperCase();
+    const availability = VALID_AVAILABILITY.has(availRaw) ? availRaw : (ex.availability ?? "FIT");
+    const rawPos = (row["Positions"] ?? "").trim().slice(0, 80);
+
+    let specificRole = ex.specific_role;
+    let secondaryPos = ex.secondary_pos;
+    let primaryPos = ex.primary_pos;
+    if (rawPos) {
+      const parsed = parseSheetPositions(rawPos);
+      if (parsed.first) {
+        specificRole = parsed.first;
+        secondaryPos = parsed.rest.join(", ");
+        primaryPos = roleToPrimaryPos(parsed.first, primaryPos);
+      }
+    }
+    const fullName = pid === "aryan" && sheetName ? sheetName : ex.full_name;
+    const changed =
+      fullName !== ex.full_name ||
+      primaryPos !== ex.primary_pos ||
+      specificRole !== ex.specific_role ||
+      secondaryPos !== ex.secondary_pos ||
+      igUrl !== (ex.instagram_url ?? "") ||
+      contact !== (ex.contact ?? "") ||
+      availability !== (ex.availability ?? "FIT") ||
+      rawPos !== (ex.sheet_positions ?? "");
+    if (changed) {
+      await rest(`players?id=eq.${encodeURIComponent(pid)}`, {
+        method: "PATCH",
+        body: JSON.stringify({
+          full_name: fullName,
+          primary_pos: primaryPos,
+          specific_role: specificRole,
+          secondary_pos: secondaryPos,
+          instagram_url: igUrl,
+          contact,
+          availability,
+          sheet_positions: rawPos,
+          updated_by: actorName,
+          updated_at: nowIso,
+        }),
+      });
+      updated++;
+    }
+  }
+
+  const freshRes = await rest<PlayerRow[]>("players?select=*");
+  const players = (freshRes.ok && freshRes.data ? freshRes.data : []).sort(
+    (a, b) => (POS_ORDER[a.primary_pos] ?? 4) - (POS_ORDER[b.primary_pos] ?? 4) || a.full_name.localeCompare(b.full_name),
+  );
+  return { ok: true, matched, updated, syncedAt: nowIso, players: players.map(serializePlayer) };
+}
+
+// ---------------- AI Coach (Gemini + Fallback) ----------------
+const MSL_GROUPS: Record<string, Array<{ slot: string; name: string; isBenzo?: boolean }>> = {
+  A: [{ slot: "A1", name: "Intercity" }, { slot: "A2", name: "Cosmic" }, { slot: "A3", name: "Cobra" }],
+  B: [{ slot: "B1", name: "Zenyx" }, { slot: "B2", name: "Mariners" }, { slot: "B3", name: "Unemployed" }],
+  C: [{ slot: "C1", name: "Benzo", isBenzo: true }, { slot: "C2", name: "Monks" }, { slot: "C3", name: "Jager" }],
+  D: [{ slot: "D1", name: "Drakes" }, { slot: "D2", name: "Blitz" }, { slot: "D3", name: "Timber" }],
+};
+const MSL_FIXTURES = [
+  { id: 1, group: "A", s1: "A1", s2: "A2", t1: "Intercity", t2: "Cosmic" },
+  { id: 2, group: "B", s1: "B1", s2: "B2", t1: "Zenyx", t2: "Mariners" },
+  { id: 3, group: "C", s1: "C1", s2: "C2", t1: "Benzo", t2: "Monks" },
+  { id: 4, group: "D", s1: "D1", s2: "D2", t1: "Drakes", t2: "Blitz" },
+  { id: 5, group: "A", s1: "A2", s2: "A3", t1: "Cosmic", t2: "Cobra" },
+  { id: 6, group: "B", s1: "B2", s2: "B3", t1: "Mariners", t2: "Unemployed" },
+  { id: 7, group: "C", s1: "C2", s2: "C3", t1: "Monks", t2: "Jager" },
+  { id: 8, group: "D", s1: "D2", s2: "D3", t1: "Blitz", t2: "Timber" },
+  { id: 9, group: "A", s1: "A1", s2: "A3", t1: "Intercity", t2: "Cobra" },
+  { id: 10, group: "B", s1: "B1", s2: "B3", t1: "Zenyx", t2: "Unemployed" },
+  { id: 11, group: "C", s1: "C1", s2: "C3", t1: "Benzo", t2: "Jager" },
+  { id: 12, group: "D", s1: "D1", s2: "D3", t1: "Drakes", t2: "Timber" },
+];
+
+function buildStandingsSummary(board: Record<string, unknown> | null): string {
+  const t = (board?.tournament2027 ?? {}) as Record<string, unknown>;
+  const scores = (t.scores ?? {}) as Record<string, { s1?: unknown; s2?: unknown }>;
+  const lines: string[] = [];
+  for (const gk of ["A", "B", "C", "D"]) {
+    const map: Record<string, { name: string; p: number; w: number; d: number; l: number; gf: number; ga: number; pts: number }> = {};
+    for (const tm of MSL_GROUPS[gk]) map[tm.slot] = { name: tm.name, p: 0, w: 0, d: 0, l: 0, gf: 0, ga: 0, pts: 0 };
+    for (const m of MSL_FIXTURES) {
+      if (m.group !== gk) continue;
+      const sc = scores[String(m.id)];
+      if (!sc || sc.s1 === "" || sc.s2 === "" || sc.s1 == null || sc.s2 == null) continue;
+      const g1 = Number(sc.s1), g2 = Number(sc.s2);
+      if (Number.isNaN(g1) || Number.isNaN(g2)) continue;
+      const a = map[m.s1], b = map[m.s2];
+      a.p++; b.p++; a.gf += g1; a.ga += g2; b.gf += g2; b.ga += g1;
+      if (g1 > g2) { a.w++; a.pts += 3; b.l++; }
+      else if (g2 > g1) { b.w++; b.pts += 3; a.l++; }
+      else { a.d++; b.d++; a.pts += 1; b.pts += 1; }
+    }
+    const sorted = Object.values(map).sort((a, b) => b.pts - a.pts || (b.gf - b.ga) - (a.gf - a.ga) || b.gf - a.gf);
+    lines.push(`Group ${gk}: ` + sorted.map((x) => `${x.name} ${x.pts}pts (${x.p}P GD:${x.gf - x.ga})`).join(", "));
+  }
+  lines.push("Knockouts: QF1 A1vC2, QF2 B1vD2, QF3 C1vA2, QF4 D1vB2 -> SF1 QF1vQF2, SF2 QF3vQF4 -> Final.");
+  return lines.join("\n");
+}
+
+function fallbackCustomPlay(prompt: string) {
+  const title = prompt.slice(0, 42) || "Custom Tactical Move";
+  const lower = prompt.toLowerCase();
+  const category = lower.includes("corner") || lower.includes("free kick") || lower.includes("set piece")
+    ? "Set-Piece"
+    : lower.includes("press")
+    ? "Pressing"
+    : lower.includes("build") || lower.includes("back")
+    ? "Build-Up"
+    : "Attacking";
+  return {
+    id: `play-${Date.now()}`,
+    name: title.charAt(0).toUpperCase() + title.slice(1),
+    category,
+    summary: `Custom ${category.toLowerCase()} play tailored for: ${prompt}`,
+    steps: [
+      "Establish spacing and draw pressure toward the ball-side flank.",
+      "Trigger a sharp forward run into the vacated half-space channel.",
+      "Deliver the final ball across the penalty spot for the arriving finisher.",
+    ],
+    frames: [
+      { ball: { x: 50, y: 72 }, spots: [{ x: 50, y: 90 }, { x: 25, y: 74 }, { x: 50, y: 76 }, { x: 75, y: 74 }, { x: 38, y: 60 }, { x: 62, y: 60 }, { x: 18, y: 46 }, { x: 50, y: 48 }, { x: 82, y: 46 }, { x: 50, y: 34 }, { x: 50, y: 20 }] },
+      { ball: { x: 66, y: 38 }, spots: [{ x: 50, y: 88 }, { x: 28, y: 66 }, { x: 50, y: 66 }, { x: 74, y: 62 }, { x: 40, y: 50 }, { x: 66, y: 40 }, { x: 24, y: 28 }, { x: 54, y: 34 }, { x: 86, y: 24 }, { x: 58, y: 22 }, { x: 44, y: 18 }] },
+      { ball: { x: 52, y: 15 }, spots: [{ x: 50, y: 85 }, { x: 30, y: 62 }, { x: 50, y: 62 }, { x: 72, y: 58 }, { x: 42, y: 44 }, { x: 64, y: 34 }, { x: 28, y: 18 }, { x: 50, y: 22 }, { x: 84, y: 14 }, { x: 54, y: 13 }, { x: 42, y: 12 }] },
+    ],
+  };
+}
+
+async function callGemini(systemPrompt: string, userParts: Array<Record<string, unknown>>): Promise<string | null> {
+  if (!GEMINI_API_KEY) return null;
+  const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(GEMINI_MODEL)}:generateContent?key=${encodeURIComponent(GEMINI_API_KEY)}`;
+  const res = await fetch(endpoint, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({
+      system_instruction: { parts: [{ text: systemPrompt }] },
+      contents: [{ role: "user", parts: userParts }],
+      generationConfig: { temperature: 0.45, maxOutputTokens: 1024 },
+    }),
+  });
+  if (!res.ok) return null;
+  const json = await res.json();
+  const text = json?.candidates?.[0]?.content?.parts?.[0]?.text;
+  return typeof text === "string" ? text.trim() : null;
+}
+
+// ---------------- Body & Route Helpers ----------------
 async function readJsonBody(req: Request): Promise<{ data?: Record<string, unknown>; error?: Response }> {
   const contentType = req.headers.get("content-type") ?? "";
   if (!contentType.toLowerCase().includes("application/json")) {
@@ -323,7 +818,6 @@ async function readJsonBody(req: Request): Promise<{ data?: Record<string, unkno
 }
 
 function normalizeRoute(pathname: string): string {
-  // Works whether called via /functions/v1/benzofury-api/..., /benzofury-api/..., or /api/...
   const prefixes = ["/functions/v1/benzofury-api", "/benzofury-api", "/api"];
   for (const prefix of prefixes) {
     if (pathname === prefix) return "/";
@@ -399,14 +893,13 @@ Deno.serve(async (req: Request) => {
       });
       if (!insertRes.ok || !insertRes.data || !insertRes.data[0]) {
         if (insertRes.status === 409) {
-          return jsonResponse(409, {
-            error: "That username is already registered. Please sign in instead.",
-          });
+          return jsonResponse(409, { error: "That username is already registered. Please sign in instead." });
         }
         return jsonResponse(500, { error: "Could not register account." });
       }
       const user = insertRes.data[0];
       const token = await createSession(user.id, remember);
+      await logAuthEvent(user.id, user.display_name, "Registered account", new Date().toISOString());
       return jsonResponse(
         201,
         { user: serializeUser(user), hasUsers: true },
@@ -439,6 +932,7 @@ Deno.serve(async (req: Request) => {
       }
 
       const token = await createSession(row.id, remember);
+      await logAuthEvent(row.id, row.display_name, "Signed in", new Date().toISOString());
       return jsonResponse(
         200,
         { user: serializeUser(row) },
@@ -448,9 +942,13 @@ Deno.serve(async (req: Request) => {
 
     // POST /auth/logout
     if (method === "POST" && route === "/auth/logout") {
+      const user = await getAuthenticatedUser(req);
       const token = parseSessionToken(req);
       if (token) {
         await rest(`sessions?token=eq.${encodeURIComponent(token)}`, { method: "DELETE" });
+      }
+      if (user) {
+        await logAuthEvent(user.id, user.display_name, "Signed out", new Date().toISOString());
       }
       return jsonResponse(200, { ok: true }, { "Set-Cookie": clearSessionCookie() });
     }
@@ -459,6 +957,26 @@ Deno.serve(async (req: Request) => {
     const user = await getAuthenticatedUser(req);
     if (!user) {
       return jsonResponse(401, { error: "Authentication required." });
+    }
+
+    // GET /practice-photos/:fname (authenticated Storage proxy)
+    if (method === "GET" && route.startsWith("/practice-photos/")) {
+      const fname = decodeURIComponent(route.slice("/practice-photos/".length)).trim();
+      if (!PRACTICE_PHOTO_NAME_RE.test(fname)) {
+        return jsonResponse(400, { error: "Invalid photo filename." });
+      }
+      const dl = await storageDownload(fname);
+      if (!dl.ok || !dl.bytes) {
+        return jsonResponse(404, { error: "Photo not found." });
+      }
+      return new Response(dl.bytes, {
+        status: 200,
+        headers: {
+          "Content-Type": dl.contentType ?? "image/jpeg",
+          "Cache-Control": "private, max-age=86400",
+          "X-Content-Type-Options": "nosniff",
+        },
+      });
     }
 
     // GET /state
@@ -479,7 +997,7 @@ Deno.serve(async (req: Request) => {
       return jsonResponse(200, { meta: serializeMeta(row) });
     }
 
-    // PUT /state
+    // PUT /state (does NOT spam edit_log — login-only log)
     if (method === "PUT" && route === "/state") {
       const { data, error } = await readJsonBody(req);
       if (error || !data) return error!;
@@ -509,7 +1027,6 @@ Deno.serve(async (req: Request) => {
       if (!updated) {
         return jsonResponse(500, { error: "Could not save board state." });
       }
-      await appendEditLog(Number(updated.revision), user, action, nowIso);
       return jsonResponse(200, { meta: serializeMeta(updated) });
     }
 
@@ -534,6 +1051,12 @@ Deno.serve(async (req: Request) => {
       return jsonResponse(200, { players: list.map(serializePlayer) });
     }
 
+    // POST /players/sync-sheet
+    if (method === "POST" && route === "/players/sync-sheet") {
+      const result = await syncPlayersFromSheet(user.display_name);
+      return jsonResponse(200, result);
+    }
+
     // PUT /players/:id
     if (method === "PUT" && route.startsWith("/players/")) {
       const playerId = decodeURIComponent(route.slice("/players/".length)).trim();
@@ -547,9 +1070,7 @@ Deno.serve(async (req: Request) => {
         `players?select=*&id=eq.${encodeURIComponent(playerId)}&limit=1`,
       );
       const existing = existingRes.ok && existingRes.data && existingRes.data[0] ? existingRes.data[0] : null;
-      if (!existing) {
-        return jsonResponse(404, { error: "Player not found." });
-      }
+      if (!existing) return jsonResponse(404, { error: "Player not found." });
 
       const shortName = String(data.name ?? existing.short_name).trim().slice(0, 20) || existing.short_name;
       const fullName = String(data.fullName ?? existing.full_name).trim().slice(0, 48) || existing.full_name;
@@ -574,6 +1095,9 @@ Deno.serve(async (req: Request) => {
         }
       }
 
+      const availRaw = String(data.availability ?? existing.availability ?? "FIT").trim().toUpperCase();
+      const availability = VALID_AVAILABILITY.has(availRaw) ? availRaw : "FIT";
+
       const nowIso = new Date().toISOString();
       const updRes = await rest<PlayerRow[]>(`players?id=eq.${encodeURIComponent(playerId)}`, {
         method: "PATCH",
@@ -586,6 +1110,7 @@ Deno.serve(async (req: Request) => {
           secondary_pos: secondaryPos,
           jersey_number: jerseyNumber,
           preferred_foot: preferredFoot,
+          availability,
           pace: clampStat(data.pace, existing.pace),
           shooting: clampStat(data.shooting, existing.shooting),
           passing: clampStat(data.passing, existing.passing),
@@ -598,17 +1123,288 @@ Deno.serve(async (req: Request) => {
         }),
       });
       const updated = updRes.ok && updRes.data && updRes.data[0] ? updRes.data[0] : null;
-      if (!updated) {
-        return jsonResponse(500, { error: "Could not update player profile." });
-      }
-      const metaRow = await getBoardMeta();
-      await appendEditLog(
-        Number(metaRow?.revision ?? 0),
-        user,
-        `Updated profile: ${fullName} (${primaryPos} · ${specificRole || primaryPos})`,
-        nowIso,
-      );
+      if (!updated) return jsonResponse(500, { error: "Could not update player profile." });
       return jsonResponse(200, { player: serializePlayer(updated) });
+    }
+
+    // GET /archive
+    if (method === "GET" && route === "/archive") {
+      const res = await rest<ArchiveRow[]>("season_archive?select=*&order=season.asc");
+      const seasons: Record<string, unknown> = {};
+      for (const r of (res.ok && res.data ? res.data : [])) {
+        const p = (r.payload_json ?? {}) as Record<string, unknown>;
+        seasons[r.season] = {
+          season: r.season,
+          summary: String(p.summary ?? ""),
+          photos: Array.isArray(p.photos) ? p.photos : [],
+          matches: Array.isArray(p.matches) ? p.matches : [],
+          players: Array.isArray(p.players) ? p.players : [],
+          updatedBy: r.updated_by,
+          updatedAt: r.updated_at,
+        };
+      }
+      return jsonResponse(200, { seasons });
+    }
+
+    // PUT /archive/:season
+    if (method === "PUT" && route.startsWith("/archive/")) {
+      const season = decodeURIComponent(route.slice("/archive/".length)).trim();
+      if (!VALID_ARCHIVE_SEASONS.has(season)) {
+        return jsonResponse(400, { error: "Season must be 2025 or 2026." });
+      }
+      const { data, error } = await readJsonBody(req);
+      if (error || !data) return error!;
+      const payload = {
+        summary: String(data.summary ?? "").trim().slice(0, 500),
+        photos: Array.isArray(data.photos) ? data.photos.slice(0, 30) : [],
+        matches: Array.isArray(data.matches) ? data.matches.slice(0, 100) : [],
+        players: Array.isArray(data.players) ? data.players.slice(0, 80) : [],
+      };
+      const nowIso = new Date().toISOString();
+      await rest("season_archive?on_conflict=season", {
+        method: "POST",
+        headers: { Prefer: "resolution=merge-duplicates,return=representation" },
+        body: JSON.stringify({
+          season,
+          payload_json: payload,
+          updated_by: user.display_name,
+          updated_at: nowIso,
+        }),
+      });
+      return jsonResponse(200, {
+        season: { season, ...payload, updatedBy: user.display_name, updatedAt: nowIso },
+      });
+    }
+
+    // GET /practice-sessions
+    if (method === "GET" && route === "/practice-sessions") {
+      const res = await rest<PracticeRow[]>(
+        "practice_sessions?select=*&order=sort_order.asc,created_at.asc",
+      );
+      return jsonResponse(200, {
+        sessions: (res.ok && res.data ? res.data : []).map(serializePracticeSession),
+      });
+    }
+
+    // POST /practice-sessions
+    if (method === "POST" && route === "/practice-sessions") {
+      const { data, error } = await readJsonBody(req);
+      if (error || !data) return error!;
+      const existingRes = await rest<Array<{ sort_order: number }>>(
+        "practice_sessions?select=sort_order&order=sort_order.desc",
+      );
+      const list = existingRes.ok && existingRes.data ? existingRes.data : [];
+      const nextOrder = list.length > 0 ? Number(list[0].sort_order ?? 0) + 1 : 0;
+      const nextNum = list.length + 1;
+
+      const nowIso = new Date().toISOString();
+      const sid = `ps-${randomHex(6)}`;
+      const title = String(data.title ?? "").trim().slice(0, 80) || `Practice Session ${nextNum}`;
+      const sessionDate = String(data.sessionDate ?? "").trim().slice(0, 20);
+      const focus = String(data.focus ?? "").trim().slice(0, 80);
+      const generalNotes = String(data.generalNotes ?? "").trim().slice(0, 4000);
+      const playerNotes = normalizePracticePlayerNotes(data.playerNotes);
+      const { photos } = await normalizePracticePhotos(data.photos, [], user.display_name, nowIso);
+
+      const insRes = await rest<PracticeRow[]>("practice_sessions", {
+        method: "POST",
+        headers: { Prefer: "return=representation" },
+        body: JSON.stringify({
+          id: sid,
+          title,
+          session_date: sessionDate,
+          focus,
+          general_notes: generalNotes,
+          player_notes_json: playerNotes,
+          photos_json: photos,
+          sort_order: nextOrder,
+          created_by: user.display_name,
+          created_at: nowIso,
+          updated_by: user.display_name,
+          updated_at: nowIso,
+        }),
+      });
+      const created = insRes.ok && insRes.data && insRes.data[0] ? insRes.data[0] : null;
+      if (!created) return jsonResponse(500, { error: "Could not save practice session." });
+      return jsonResponse(201, { session: serializePracticeSession(created) });
+    }
+
+    // PUT /practice-sessions/:id
+    if (method === "PUT" && route.startsWith("/practice-sessions/")) {
+      const sid = decodeURIComponent(route.slice("/practice-sessions/".length)).trim();
+      if (!sid || sid.includes("/") || sid.length > 48) {
+        return jsonResponse(400, { error: "Invalid session ID." });
+      }
+      const { data, error } = await readJsonBody(req);
+      if (error || !data) return error!;
+
+      const exRes = await rest<PracticeRow[]>(
+        `practice_sessions?select=*&id=eq.${encodeURIComponent(sid)}&limit=1`,
+      );
+      const ex = exRes.ok && exRes.data && exRes.data[0] ? exRes.data[0] : null;
+      if (!ex) return jsonResponse(404, { error: "Practice session not found." });
+
+      const nowIso = new Date().toISOString();
+      const existingPhotos = Array.isArray(ex.photos_json) ? ex.photos_json : [];
+      let photos = existingPhotos;
+      let removedFiles: string[] = [];
+      if ("photos" in data) {
+        const resPh = await normalizePracticePhotos(data.photos, existingPhotos, user.display_name, nowIso);
+        photos = resPh.photos;
+        removedFiles = resPh.removedFiles;
+      }
+
+      const updRes = await rest<PracticeRow[]>(`practice_sessions?id=eq.${encodeURIComponent(sid)}`, {
+        method: "PATCH",
+        headers: { Prefer: "return=representation" },
+        body: JSON.stringify({
+          title: String(data.title ?? ex.title).trim().slice(0, 80) || ex.title,
+          session_date: String(data.sessionDate ?? ex.session_date).trim().slice(0, 20),
+          focus: String(data.focus ?? ex.focus).trim().slice(0, 80),
+          general_notes: String(data.generalNotes ?? ex.general_notes).trim().slice(0, 4000),
+          player_notes_json: "playerNotes" in data ? normalizePracticePlayerNotes(data.playerNotes) : ex.player_notes_json,
+          photos_json: photos,
+          updated_by: user.display_name,
+          updated_at: nowIso,
+        }),
+      });
+      const updated = updRes.ok && updRes.data && updRes.data[0] ? updRes.data[0] : null;
+      if (!updated) return jsonResponse(500, { error: "Could not update practice session." });
+      if (removedFiles.length > 0) await storageDeleteMany(removedFiles);
+      return jsonResponse(200, { session: serializePracticeSession(updated) });
+    }
+
+    // DELETE /practice-sessions/:id
+    if (method === "DELETE" && route.startsWith("/practice-sessions/")) {
+      const sid = decodeURIComponent(route.slice("/practice-sessions/".length)).trim();
+      if (!sid || sid.includes("/") || sid.length > 48) {
+        return jsonResponse(400, { error: "Invalid session ID." });
+      }
+      const exRes = await rest<PracticeRow[]>(
+        `practice_sessions?select=*&id=eq.${encodeURIComponent(sid)}&limit=1`,
+      );
+      const ex = exRes.ok && exRes.data && exRes.data[0] ? exRes.data[0] : null;
+      if (!ex) return jsonResponse(404, { error: "Practice session not found." });
+      const existingPhotos = Array.isArray(ex.photos_json) ? ex.photos_json : [];
+      const toDelete = existingPhotos.map((p) => extractPracticePhotoName(p?.url)).filter((x): x is string => Boolean(x));
+
+      await rest(`practice_sessions?id=eq.${encodeURIComponent(sid)}`, { method: "DELETE" });
+      if (toDelete.length > 0) await storageDeleteMany(toDelete);
+      return jsonResponse(200, { ok: true });
+    }
+
+    // GET /ai/status
+    if (method === "GET" && route === "/ai/status") {
+      return jsonResponse(200, {
+        mode: GEMINI_API_KEY ? "gemini" : "builtin",
+        model: GEMINI_API_KEY ? GEMINI_MODEL : "built-in",
+        configured: Boolean(GEMINI_API_KEY),
+      });
+    }
+
+    // POST /ai/play
+    if (method === "POST" && route === "/ai/play") {
+      const { data, error } = await readJsonBody(req);
+      if (error || !data) return error!;
+      const prompt = String(data.prompt ?? "").trim().slice(0, 240);
+      if (!prompt) return jsonResponse(400, { error: "Please describe the play you want AI to create." });
+      if (!GEMINI_API_KEY) {
+        return jsonResponse(200, { ok: true, mode: "builtin", play: fallbackCustomPlay(prompt) });
+      }
+      const sys = `You are a football tactical coach for Benzofury FC. Return STRICT JSON ONLY (no markdown fences) matching: {"name":"short title","category":"Build-Up|Attacking|Pressing|Set-Piece","summary":"1-2 sentences","steps":["step1","step2","step3"],"frames":[{"ball":{"x":50,"y":72},"spots":[{"x":50,"y":90},...11 spots total (x,y in 6..94)]}, frame2, frame3]}. Exactly 3 frames, exactly 11 spots per frame (index 0 is GK near y=90).`;
+      const raw = await callGemini(sys, [{ text: `Create a football play for: ${prompt}` }]);
+      if (raw) {
+        try {
+          const cleaned = raw.replace(/^```json\s*/i, "").replace(/^```\s*/i, "").replace(/```$/i, "").trim();
+          const parsed = JSON.parse(cleaned);
+          if (parsed && Array.isArray(parsed.frames) && parsed.frames.length >= 2) {
+            parsed.id = `play-${Date.now()}`;
+            return jsonResponse(200, { ok: true, mode: "gemini", play: parsed });
+          }
+        } catch {
+          // fall through to fallback
+        }
+      }
+      return jsonResponse(200, { ok: true, mode: "builtin", play: fallbackCustomPlay(prompt) });
+    }
+
+    // POST /ai
+    if (method === "POST" && route === "/ai") {
+      const { data, error } = await readJsonBody(req);
+      if (error || !data) return error!;
+      const message = String(data.message ?? "").trim().slice(0, 1200);
+      const audioBase64 = typeof data.audioBase64 === "string" ? data.audioBase64.trim() : "";
+      const audioMime = typeof data.audioMime === "string" ? data.audioMime.trim() : "audio/webm";
+      if (!message && !audioBase64) {
+        return jsonResponse(400, { error: "Type or speak a message first." });
+      }
+
+      const [pRes, bRes] = await Promise.all([
+        rest<PlayerRow[]>("players?select=*"),
+        rest<BoardStateRow[]>("board_state?select=payload_json&id=eq.1&limit=1"),
+      ]);
+      const players = (pRes.ok && pRes.data ? pRes.data : []).map(serializePlayer);
+      const board = bRes.ok && bRes.data && bRes.data[0] ? bRes.data[0].payload_json : null;
+      const standingsText = buildStandingsSummary(board);
+
+      // Quick Google Sheet sync command shortcut
+      if (message && /\b(sync|refresh|pull|update)\b.*\b(sheet|google sheet|spreadsheet|roster)\b/i.test(message)) {
+        const synced = await syncPlayersFromSheet(`${user.display_name} (via AI)`);
+        return jsonResponse(200, {
+          ok: true,
+          mode: GEMINI_API_KEY ? "gemini" : "builtin",
+          reply: `Synced Google Sheet! Matched ${synced.matched} players and updated ${synced.updated} records.`,
+          actions: ["Google Sheet Sync"],
+          refreshPlayers: true,
+        });
+      }
+
+      const squadSummary = players.map((p) =>
+        `${p.fullName} (${p.pos}${p.specificRole ? "/" + p.specificRole : ""}, ${p.availability}, PACE:${p.pace} SHO:${p.shooting} PAS:${p.passing} DRI:${p.dribbling} DEF:${p.defending} STA:${p.stamina}${p.notes ? ", note: " + p.notes : ""})`,
+      ).join("\n");
+
+      const systemPrompt = `You are Benzofury FC AI Tactical Coach inside the MSL 2027 Tactical Studio.
+Be concise, practical, and coach-friendly. Answer using the live squad & tournament data below.
+
+CURRENT SQUAD (${players.length} players):
+${squadSummary}
+
+MSL 2027 TOURNAMENT STANDINGS & KNOCKOUT PATH:
+${standingsText}
+
+Coaches: Raunak Das (Goalkeeping), Auvik Das (Scouting), Tapobrata Roy (Attacking), Dhiman Dey (Tactical), Aftab Hussain (Defensive).`;
+
+      if (GEMINI_API_KEY) {
+        const parts: Array<Record<string, unknown>> = [];
+        if (audioBase64) {
+          parts.push({ inline_data: { mime_type: audioMime, data: audioBase64 } });
+          parts.push({ text: message || "Listen to this voice message from the coach and respond helpfully." });
+        } else {
+          parts.push({ text: message });
+        }
+        const reply = await callGemini(systemPrompt, parts);
+        if (reply) {
+          return jsonResponse(200, { ok: true, mode: "gemini", reply, actions: [] });
+        }
+      }
+
+      // Helpful built-in fallback
+      const low = message.toLowerCase();
+      let reply = `Live MSL 2027 snapshot:\n${standingsText}\n\nAsk me about squad matchups, injured players, knockout paths, or say "sync google sheet".`;
+      if (low.includes("injur") || low.includes("doubt") || low.includes("avail")) {
+        const unavailable = players.filter((p) => p.availability !== "FIT");
+        reply = unavailable.length
+          ? "Unavailable/Doubtful:\n" + unavailable.map((p) => `• ${p.fullName}: ${p.availability}`).join("\n")
+          : "All 20 squad players are currently marked FIT!";
+      } else if (low.includes("knockout") || low.includes("face") || low.includes("bracket") || low.includes("table")) {
+        reply = `MSL 2027 Standings & Knockout Path:\n${standingsText}`;
+      }
+      return jsonResponse(200, { ok: true, mode: GEMINI_API_KEY ? "gemini" : "builtin", reply, actions: [] });
+    }
+
+    // POST /ai/confirm
+    if (method === "POST" && route === "/ai/confirm") {
+      return jsonResponse(200, { ok: true, cancelled: false, reply: "Confirmed." });
     }
 
     return jsonResponse(404, { error: "Not found." });
