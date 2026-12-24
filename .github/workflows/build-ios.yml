@@ -1,0 +1,109 @@
+name: Build iOS IPA
+
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - main
+    paths:
+      - "ios-app/**"
+      - ".github/workflows/build-ios.yml"
+      - "benzofury-logo.png"
+
+permissions:
+  contents: write
+
+jobs:
+  build-ipa:
+    name: Build Benzofury FC iOS IPA (Unsigned for Sideloadly / AltStore)
+    runs-on: macos-latest
+    timeout-minutes: 30
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+
+      - name: Set up Python (for iOS icons)
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install Pillow
+        run: pip install pillow
+
+      - name: Install Capacitor dependencies
+        working-directory: ios-app
+        run: npm install --no-audit --no-fund
+
+      - name: Generate iOS project & sync config
+        working-directory: ios-app
+        run: |
+          npx cap add ios
+          npx cap sync ios
+
+      - name: Generate Benzofury FC iOS icon & splash screens
+        working-directory: ios-app
+        run: python generate-ios-icons.py
+
+      - name: Add microphone & speech recognition permissions to Info.plist
+        working-directory: ios-app
+        run: |
+          PLIST="ios/App/App/Info.plist"
+          /usr/libexec/PlistBuddy -c "Add :NSMicrophoneUsageDescription string Benzofury FC uses the microphone for AI Coach voice commands." "$PLIST" || \
+            /usr/libexec/PlistBuddy -c "Set :NSMicrophoneUsageDescription Benzofury FC uses the microphone for AI Coach voice commands." "$PLIST"
+          /usr/libexec/PlistBuddy -c "Add :NSSpeechRecognitionUsageDescription string Benzofury FC uses speech recognition for AI Coach voice commands." "$PLIST" || \
+            /usr/libexec/PlistBuddy -c "Set :NSSpeechRecognitionUsageDescription Benzofury FC uses speech recognition for AI Coach voice commands." "$PLIST"
+
+      - name: Build unsigned iOS app bundle
+        working-directory: ios-app/ios/App
+        run: |
+          xcodebuild \
+            -workspace App.xcworkspace \
+            -scheme App \
+            -configuration Release \
+            -sdk iphoneos \
+            -derivedDataPath build \
+            CODE_SIGNING_ALLOWED=NO \
+            CODE_SIGNING_REQUIRED=NO \
+            CODE_SIGN_IDENTITY="" \
+            clean build
+
+      - name: Package BenzofuryFC.ipa
+        run: |
+          rm -rf Payload BenzofuryFC.ipa
+          mkdir -p Payload
+          cp -R ios-app/ios/App/build/Build/Products/Release-iphoneos/App.app Payload/App.app
+          zip -r9 BenzofuryFC.ipa Payload
+          ls -lh BenzofuryFC.ipa
+
+      - name: Upload IPA artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: Benzofury-FC-iOS-IPA
+          path: BenzofuryFC.ipa
+          retention-days: 90
+
+      - name: Publish GitHub Release with direct IPA download
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ios-latest
+          name: "Benzofury FC iOS App (Latest)"
+          body: |
+            Free installable **unsigned iOS IPA** for **Benzofury FC Tactical Studio (MSL 2027)**.
+
+            - Uses the exact same live server & data as https://benzofury-management.vercel.app
+            - Includes iOS microphone & speech recognition permissions for **AI Coach** voice commands.
+
+            **How to install free on iPhone (no \$99 developer account needed):**
+            1. Download `BenzofuryFC.ipa` below on your Windows PC or Mac.
+            2. Open **Sideloadly** (https://sideloadly.io) or **AltStore** and connect your iPhone via USB.
+            3. Drop `BenzofuryFC.ipa`, enter your free Apple ID, and install.
+            4. On iPhone: **Settings → General → VPN & Device Management** → trust your Apple ID.
+            5. *(Free Apple IDs require refreshing every 7 days — plug in or use AltStore Wi-Fi refresh.)*
+          files: BenzofuryFC.ipa
+          make_latest: "false"

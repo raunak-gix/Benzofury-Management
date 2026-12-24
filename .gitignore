@@ -13,7 +13,10 @@ __pycache__/
 .env
 .env.*
 
-# Capacitor / Android generated build outputs
+# Capacitor / Android & iOS generated build outputs
 android-app/node_modules/
 android-app/android/
 *.apk
+ios-app/node_modules/
+ios-app/ios/
+*.ipa
