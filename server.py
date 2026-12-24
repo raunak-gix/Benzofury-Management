@@ -842,8 +842,8 @@ class TacticalStudioHandler(BaseHTTPRequestHandler):
             self.wfile.write(body)
             return
 
-        if path == "/splash.mp4":
-            splash_path = BASE_DIR / "splash.mp4"
+        if path in ("/splash.mp4", "/splash-mobile.mp4"):
+            splash_path = BASE_DIR / path.lstrip("/")
             if not splash_path.is_file():
                 self.send_json(HTTPStatus.NOT_FOUND, {"error": "Splash video not found."})
                 return

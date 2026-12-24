@@ -5066,6 +5066,11 @@
       background: #000000;
       pointer-events: none;
     }
+    @media (orientation: portrait) {
+      .splash-video {
+        object-fit: cover;
+      }
+    }
     .fs-subs-head {
       display: flex;
       align-items: center;
@@ -5699,7 +5704,7 @@
 <body class="auth-locked">
   <!-- ================= SILENT VIDEO SPLASH SCREEN ================= -->
   <div id="splash-overlay" class="splash-overlay" aria-label="Benzofury FC Intro">
-    <video id="splash-video" class="splash-video" src="/splash.mp4?v=3" muted playsinline autoplay preload="auto"></video>
+    <video id="splash-video" class="splash-video" muted playsinline autoplay preload="auto"></video>
   </div>
   <script>
     (function () {
@@ -5716,6 +5721,14 @@
         }
         sessionStorage.setItem('bf_splash_seen', '1');
       } catch (e) {}
+
+      // Pick portrait vertical splash for phones / Capacitor app, landscape splash for desktops
+      var isPortraitOrMobile =
+        (window.innerHeight >= window.innerWidth) ||
+        /Android|iPhone|iPad|iPod|Mobile/i.test(navigator.userAgent || '') ||
+        !!window.Capacitor;
+      video.src = isPortraitOrMobile ? '/splash-mobile.mp4?v=1' : '/splash.mp4?v=3';
+      video.style.objectFit = isPortraitOrMobile ? 'cover' : 'contain';
 
       var closed = false;
       function closeSplash() {
