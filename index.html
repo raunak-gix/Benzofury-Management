@@ -4792,6 +4792,64 @@
       cursor: pointer;
     }
     .att-col-all-btn:hover { background: rgba(56, 189, 248, 0.24); }
+    .att-name-short,
+    .att-pct-short,
+    .att-pct-head-short {
+      display: none;
+    }
+    @media (max-width: 680px) {
+      .att-sheet {
+        font-size: 11.5px;
+      }
+      .att-sheet th,
+      .att-sheet td {
+        padding: 6px 5px;
+      }
+      .att-sheet .att-sticky-left {
+        min-width: 102px;
+        max-width: 122px;
+      }
+      .att-sheet .att-sticky-right {
+        min-width: 46px;
+        max-width: 54px;
+        text-align: center;
+      }
+      .att-name-full,
+      .att-pos-badge,
+      .att-bar,
+      .att-pct-full,
+      .att-pct-head-full {
+        display: none !important;
+      }
+      .att-name-short,
+      .att-pct-short,
+      .att-pct-head-short {
+        display: inline !important;
+      }
+      .att-player-cell {
+        gap: 6px !important;
+      }
+      .att-player-cell .player-avatar-mini {
+        width: 21px !important;
+        height: 21px !important;
+      }
+      .att-col-th,
+      .att-check-cell {
+        min-width: 56px;
+      }
+      .att-checkbox {
+        width: 20px;
+        height: 20px;
+      }
+      .att-pct-wrap {
+        justify-content: center !important;
+      }
+      .att-pct-short {
+        min-width: 0 !important;
+        text-align: center !important;
+        font-size: 11px !important;
+      }
+    }
 
     /* ================= FULLSCREEN PITCH MODE (PHONE / TABLET) ================= */
     .tool-btn.is-fullscreen-btn {
@@ -14346,7 +14404,7 @@
 
       const thPct = document.createElement('th');
       thPct.className = 'att-sticky-right';
-      thPct.textContent = 'Attendance %';
+      thPct.innerHTML = '<span class="att-pct-head-full">Attendance %</span><span class="att-pct-head-short">%</span>';
       htr.appendChild(thPct);
       thead.appendChild(htr);
 
@@ -14375,10 +14433,11 @@
         const tdName = document.createElement('td');
         tdName.className = 'att-sticky-left';
         tdName.innerHTML = `
-          <div style="display:flex;align-items:center;gap:8px;">
+          <div class="att-player-cell" style="display:flex;align-items:center;gap:8px;">
             ${photoUrl ? `<img src="${photoUrl}" alt="${pl.name}" class="player-avatar-mini" style="width:24px;height:24px;" />` : ''}
-            <span class="role-badge ${natPos.toLowerCase()}" style="font-size:8.5px;min-width:28px;padding:1px 4px;">${natPos}</span>
-            <span style="font-weight:700;color:#f8fafc;">${pl.fullName}</span>
+            <span class="role-badge att-pos-badge ${natPos.toLowerCase()}" style="font-size:8.5px;min-width:28px;padding:1px 4px;">${natPos}</span>
+            <span class="att-name-full" style="font-weight:700;color:#f8fafc;">${pl.fullName}</span>
+            <span class="att-name-short" style="font-weight:700;color:#f8fafc;overflow:hidden;text-overflow:ellipsis;max-width:78px;">${pl.name}</span>
           </div>
         `;
         tr.appendChild(tdName);
@@ -14409,10 +14468,12 @@
 
         const tdPct = document.createElement('td');
         tdPct.className = 'att-sticky-right';
+        const pctColor = pct >= 75 ? '#6ee7b7' : pct >= 50 ? '#fde047' : '#fda4af';
         tdPct.innerHTML = `
           <div class="att-pct-wrap">
             <div class="att-bar"><div class="att-bar-fill${barCls}" style="width:${pct}%;"></div></div>
-            <span style="font-size:11px;font-weight:900;min-width:52px;text-align:right;font-variant-numeric:tabular-nums;color:${pct >= 75 ? '#6ee7b7' : pct >= 50 ? '#fde047' : '#fda4af'};">${presentCount}/${totalSessions} (${pct}%)</span>
+            <span class="att-pct-full" style="font-size:11px;font-weight:900;min-width:52px;text-align:right;font-variant-numeric:tabular-nums;color:${pctColor};">${presentCount}/${totalSessions} (${pct}%)</span>
+            <span class="att-pct-short" style="font-size:11px;font-weight:900;font-variant-numeric:tabular-nums;color:${pctColor};">${pct}%</span>
           </div>
         `;
         tr.appendChild(tdPct);
