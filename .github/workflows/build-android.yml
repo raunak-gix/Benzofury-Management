@@ -61,7 +61,7 @@ jobs:
         working-directory: android-app
         run: python generate-android-icons.py
 
-      - name: Configure Android status bar & navigation bar colors
+      - name: Configure Android status bar, permissions & native PNG Gallery bridge
         working-directory: android-app
         run: |
           python -c "
@@ -81,7 +81,92 @@ jobs:
                       1,
                   )
                   styles.write_text(text, encoding='utf-8')
+
+          manifest = Path('android/app/src/main/AndroidManifest.xml')
+          if manifest.is_file():
+              mtxt = manifest.read_text(encoding='utf-8')
+              perms = ''
+              if 'android.permission.RECORD_AUDIO' not in mtxt:
+                  perms += '    <uses-permission android:name=\"android.permission.RECORD_AUDIO\" />\n'
+              if 'android.permission.WRITE_EXTERNAL_STORAGE' not in mtxt:
+                  perms += '    <uses-permission android:name=\"android.permission.WRITE_EXTERNAL_STORAGE\" android:maxSdkVersion=\"28\" />\n'
+              if perms:
+                  manifest.write_text(mtxt.replace('<application', perms + '    <application', 1), encoding='utf-8')
           "
+          mkdir -p android/app/src/main/java/com/benzofuryfc/tacticalstudio
+          cat << 'EOF' > android/app/src/main/java/com/benzofuryfc/tacticalstudio/MainActivity.java
+          package com.benzofuryfc.tacticalstudio;
+
+          import android.content.ContentValues;
+          import android.net.Uri;
+          import android.os.Build;
+          import android.os.Bundle;
+          import android.os.Environment;
+          import android.provider.MediaStore;
+          import android.util.Base64;
+          import android.webkit.JavascriptInterface;
+          import android.webkit.WebView;
+          import android.widget.Toast;
+          import com.getcapacitor.BridgeActivity;
+          import java.io.File;
+          import java.io.FileOutputStream;
+          import java.io.OutputStream;
+
+          public class MainActivity extends BridgeActivity {
+              @Override
+              public void onCreate(Bundle savedInstanceState) {
+                  super.onCreate(savedInstanceState);
+                  WebView wv = getBridge() != null ? getBridge().getWebView() : null;
+                  if (wv != null) {
+                      wv.addJavascriptInterface(new NativeBridge(), "BenzofuryNative");
+                  }
+              }
+
+              public class NativeBridge {
+                  @JavascriptInterface
+                  public boolean savePng(String dataUrl, String rawFilename) {
+                      try {
+                          int comma = dataUrl.indexOf(',');
+                          if (comma < 0) return false;
+                          byte[] bytes = Base64.decode(dataUrl.substring(comma + 1), Base64.DEFAULT);
+                          String safe = (rawFilename == null || rawFilename.isEmpty())
+                              ? "benzofury-export.png"
+                              : rawFilename.replaceAll("[^a-zA-Z0-9._-]", "-");
+                          if (!safe.endsWith(".png")) safe += ".png";
+
+                          if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                              ContentValues cv = new ContentValues();
+                              cv.put(MediaStore.Images.Media.DISPLAY_NAME, safe);
+                              cv.put(MediaStore.Images.Media.MIME_TYPE, "image/png");
+                              cv.put(MediaStore.Images.Media.RELATIVE_PATH, Environment.DIRECTORY_PICTURES + "/Benzofury FC");
+                              cv.put(MediaStore.Images.Media.IS_PENDING, 1);
+                              Uri uri = getContentResolver().insert(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, cv);
+                              if (uri == null) return false;
+                              try (OutputStream os = getContentResolver().openOutputStream(uri)) {
+                                  if (os == null) return false;
+                                  os.write(bytes);
+                              }
+                              cv.clear();
+                              cv.put(MediaStore.Images.Media.IS_PENDING, 0);
+                              getContentResolver().update(uri, cv, null, null);
+                          } else {
+                              File dir = new File(Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_PICTURES), "Benzofury FC");
+                              if (!dir.exists()) dir.mkdirs();
+                              File out = new File(dir, safe);
+                              try (FileOutputStream fos = new FileOutputStream(out)) {
+                                  fos.write(bytes);
+                              }
+                          }
+                          runOnUiThread(() -> Toast.makeText(MainActivity.this, "Saved to Gallery/Benzofury FC", Toast.LENGTH_SHORT).show());
+                          return true;
+                      } catch (Exception e) {
+                          runOnUiThread(() -> Toast.makeText(MainActivity.this, "Save failed: " + e.getMessage(), Toast.LENGTH_SHORT).show());
+                          return false;
+                      }
+                  }
+              }
+          }
+          EOF
 
       - name: Build Debug APK
         working-directory: android-app/android

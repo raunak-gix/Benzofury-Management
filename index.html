@@ -11321,7 +11321,47 @@
         };
       }
       if (dlBtn) {
-        dlBtn.onclick = () => {
+        dlBtn.onclick = async () => {
+          const native = window.BenzofuryNative;
+          if (native && typeof native.savePng === 'function' && dataUrl) {
+            try {
+              const ok = native.savePng(dataUrl, filename);
+              if (ok) {
+                showToast(`Saved ${filename} to Gallery!`);
+                return;
+              }
+            } catch (e) {}
+          }
+          const isMobile = !!window.Capacitor || /Android|iPhone|iPad|iPod|Mobile/i.test(navigator.userAgent || '');
+          if (isMobile && dataUrl) {
+            dlBtn.disabled = true;
+            const prevTxt = dlBtn.textContent;
+            dlBtn.textContent = 'Preparing...';
+            try {
+              const res = await fetch('/api/export-png', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ dataUrl, filename }),
+              });
+              const json = await res.json();
+              if (res.ok && json.url) {
+                const a = document.createElement('a');
+                a.href = json.url;
+                a.download = filename;
+                a.target = '_blank';
+                a.rel = 'noopener';
+                document.body.appendChild(a);
+                a.click();
+                a.remove();
+                showToast(window.Capacitor ? 'If download did not start, update the APK or long-press the image to save.' : `Downloading ${filename}...`);
+                return;
+              }
+            } catch (e) {}
+            finally {
+              dlBtn.disabled = false;
+              dlBtn.textContent = prevTxt;
+            }
+          }
           try {
             const a = document.createElement('a');
             a.download = filename;
@@ -11367,7 +11407,17 @@
         window.innerWidth <= 768;
 
       if (isMobileOrApp) {
-        // Prefer native Share Sheet on mobile (allows Save to Gallery / WhatsApp / Files in 1 tap).
+        // 1. New Android APK native bridge: saves PNG straight to Gallery (Pictures/Benzofury FC) in 1 tap!
+        if (window.BenzofuryNative && typeof window.BenzofuryNative.savePng === 'function' && dataUrl) {
+          try {
+            const saved = window.BenzofuryNative.savePng(dataUrl, filename);
+            if (saved) {
+              showToast(`Saved ${filename} to Gallery!`);
+              return;
+            }
+          } catch (e) {}
+        }
+        // 2. Native Share Sheet on mobile browsers (Save to Gallery / WhatsApp / Files in 1 tap)
         if (blob && navigator.share) {
           try {
             const file = new File([blob], filename, { type: 'image/png' });

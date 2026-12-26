@@ -1340,10 +1340,72 @@ Deno.serve(async (req: Request) => {
       return jsonResponse(200, { ok: true }, { "Set-Cookie": clearSessionCookie() });
     }
 
+    // GET /export-png/:fname (HMAC-signed 10-min attachment download for mobile browsers — no cookie needed)
+    if (method === "GET" && route.startsWith("/export-png/")) {
+      const fname = decodeURIComponent(route.slice("/export-png/".length)).trim();
+      if (!/^exp-[a-zA-Z0-9_-]+\.png$/.test(fname)) {
+        return jsonResponse(400, { error: "Invalid export filename." });
+      }
+      const dlNameRaw = (url.searchParams.get("name") ?? "benzofury-export.png").trim();
+      const dlName = dlNameRaw.replace(/[^a-zA-Z0-9._-]/g, "-").slice(0, 80) || "benzofury-export.png";
+      const exp = Number(url.searchParams.get("exp") ?? "0");
+      const sig = (url.searchParams.get("sig") ?? "").trim();
+      if (!Number.isFinite(exp) || exp < Date.now() || !sig) {
+        return jsonResponse(403, { error: "Download link expired. Please export again." });
+      }
+      const expected = await hmacSignHex(`export:${fname}:${dlName}:${exp}`);
+      if (!timingSafeEqualHex(sig, expected)) {
+        return jsonResponse(403, { error: "Invalid download signature." });
+      }
+      const dl = await storageDownload(fname);
+      if (!dl.ok || !dl.bytes) {
+        return jsonResponse(404, { error: "Export file not found." });
+      }
+      return new Response(dl.bytes, {
+        status: 200,
+        headers: {
+          "Content-Type": "image/png",
+          "Content-Disposition": `attachment; filename="${dlName}"`,
+          "Cache-Control": "private, max-age=300",
+          "X-Content-Type-Options": "nosniff",
+        },
+      });
+    }
+
     // Authenticated routes below
     const user = await getAuthenticatedUser(req);
     if (!user) {
       return jsonResponse(401, { error: "Authentication required." });
+    }
+
+    // POST /export-png (stores PNG briefly and returns signed attachment download URL)
+    if (method === "POST" && route === "/export-png") {
+      const { data, error } = await readJsonBody(req);
+      if (error || !data) return error!;
+      const rawUrl = String(data.dataUrl ?? "").trim();
+      const rawName = String(data.filename ?? "benzofury-export.png").trim();
+      const dlName = rawName.replace(/[^a-zA-Z0-9._-]/g, "-").slice(0, 80) || "benzofury-export.png";
+      const match = /^data:image\/png;base64,(.+)$/is.exec(rawUrl);
+      if (!match) return jsonResponse(400, { error: "Expected a PNG data URL." });
+      let bytes: Uint8Array;
+      try {
+        bytes = base64ToBytes(match[1]);
+      } catch {
+        return jsonResponse(400, { error: "Invalid PNG encoding." });
+      }
+      if (!bytes.length || bytes.length > MAX_PRACTICE_PHOTO_BYTES) {
+        return jsonResponse(400, { error: "PNG file size is invalid." });
+      }
+      const fname = `exp-${Math.floor(Date.now() / 1000)}-${randomHex(5)}.png`;
+      if (!(await storageUpload(fname, bytes, "image/png"))) {
+        return jsonResponse(500, { error: "Could not store export PNG." });
+      }
+      const exp = Date.now() + 10 * 60 * 1000;
+      const sig = await hmacSignHex(`export:${fname}:${dlName}:${exp}`);
+      return jsonResponse(200, {
+        ok: true,
+        url: `/api/export-png/${encodeURIComponent(fname)}?name=${encodeURIComponent(dlName)}&exp=${exp}&sig=${sig}`,
+      });
     }
 
     // GET /practice-photos/:fname (authenticated Storage proxy)
