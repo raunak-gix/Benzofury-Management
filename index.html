@@ -6136,6 +6136,18 @@
       .cal-fx-sched-row { grid-template-columns: 1fr 1fr; }
       .cal-fx-sched-row .cal-fx-name { grid-column: 1 / -1; }
     }
+
+    /* Export PNG Mobile Preview Modal */
+    .export-preview-img {
+      width: 100%;
+      max-height: 62dvh;
+      object-fit: contain;
+      border-radius: 10px;
+      border: 1px solid rgba(56, 189, 248, 0.35);
+      background: #050a14;
+      -webkit-touch-callout: default;
+      user-select: auto;
+    }
   </style>
 </head>
 <body class="auth-locked">
@@ -7568,6 +7580,25 @@
     <img id="lightbox-img" src="" alt="Season photo" />
     <div id="lightbox-caption" class="lightbox-caption"></div>
     <button id="lightbox-close" class="btn" type="button">Close</button>
+  </div>
+
+  <!-- Export PNG Preview & Mobile Save Modal -->
+  <div id="export-preview-modal" class="cal-modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="export-preview-title">
+    <div class="cal-modal" style="max-width:520px;">
+      <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;">
+        <div>
+          <h3 id="export-preview-title" style="font-size:15.5px;font-weight:900;color:#f8fafc;">PNG Ready</h3>
+          <p id="export-preview-hint" style="font-size:11.5px;color:var(--text-muted);margin-top:2px;">Tap Share / Save, or press &amp; hold the image to save to Gallery.</p>
+        </div>
+        <button id="export-preview-close" class="tool-btn" type="button" style="height:28px;padding:0 10px;">&times;</button>
+      </div>
+      <img id="export-preview-img" class="export-preview-img" src="" alt="Exported PNG preview" />
+      <div style="display:flex;gap:8px;flex-wrap:wrap;justify-content:flex-end;">
+        <button id="export-preview-share" class="btn btn-primary" type="button" style="height:36px;padding:0 14px;">Share / Save</button>
+        <button id="export-preview-download" class="tool-btn" type="button" style="height:36px;padding:0 14px;">Download PNG</button>
+        <button id="export-preview-done" class="tool-btn" type="button" style="height:36px;padding:0 12px;">Close</button>
+      </div>
+    </div>
   </div>
 
   <!-- Toast Feedback -->
@@ -11026,7 +11057,7 @@
     /* =========================================================================
        CLIENT-SIDE HIGH-RES PNG EXPORT (NO EXTERNAL LIBRARIES)
     ========================================================================= */
-    function exportLineupPNG() {
+    async function exportLineupPNG() {
       const f = getFormation();
       const W = 1080, H = 1350;
       const c = document.createElement('canvas');
@@ -11245,11 +11276,131 @@
         g.fillText(`COACHES:  ${coachesList.map((co) => co.name).join('  •  ')}`, 60, 1318);
       }
 
-      const link = document.createElement('a');
-      link.download = `Benzofury-FC-${f.id}.png`;
-      link.href = c.toDataURL('image/png');
-      link.click();
-      showToast(`Exported Benzofury-FC-${f.id}.png`);
+      await saveCanvasAsPng(c, `Benzofury-FC-${f.id}.png`);
+    }
+
+    let _exportPreviewState = { blob: null, url: '', dataUrl: '', filename: 'benzofury-export.png' };
+
+    function closeExportPreviewModal() {
+      document.getElementById('export-preview-modal')?.classList.remove('is-open');
+    }
+
+    function openExportPreviewModal(blob, dataUrl, filename) {
+      const modal = document.getElementById('export-preview-modal');
+      const img = document.getElementById('export-preview-img');
+      const title = document.getElementById('export-preview-title');
+      const shareBtn = document.getElementById('export-preview-share');
+      const dlBtn = document.getElementById('export-preview-download');
+      if (!modal || !img) return;
+      if (_exportPreviewState.url) {
+        try { URL.revokeObjectURL(_exportPreviewState.url); } catch (e) {}
+      }
+      const blobUrl = blob ? URL.createObjectURL(blob) : '';
+      _exportPreviewState = { blob, url: blobUrl, dataUrl, filename };
+      img.src = dataUrl || blobUrl;
+      if (title) title.textContent = filename;
+
+      const canFileShare = (() => {
+        if (!blob || !navigator.share) return false;
+        try {
+          const f = new File([blob], filename, { type: 'image/png' });
+          return !navigator.canShare || navigator.canShare({ files: [f] });
+        } catch (e) {
+          return false;
+        }
+      })();
+      if (shareBtn) {
+        shareBtn.style.display = canFileShare ? 'inline-flex' : 'none';
+        shareBtn.onclick = async () => {
+          try {
+            const file = new File([blob], filename, { type: 'image/png' });
+            await navigator.share({ files: [file], title: filename });
+          } catch (err) {
+            if (err && err.name !== 'AbortError') showToast('Press & hold the image to save it.');
+          }
+        };
+      }
+      if (dlBtn) {
+        dlBtn.onclick = () => {
+          try {
+            const a = document.createElement('a');
+            a.download = filename;
+            a.href = blobUrl || dataUrl;
+            document.body.appendChild(a);
+            a.click();
+            a.remove();
+            showToast(`Downloaded ${filename}`);
+          } catch (e) {
+            showToast('Press & hold the image to save it.');
+          }
+        };
+      }
+      modal.classList.add('is-open');
+    }
+
+    function canvasToPngBlob(canvas) {
+      return new Promise((resolve) => {
+        try {
+          if (typeof canvas.toBlob === 'function') {
+            canvas.toBlob((b) => resolve(b || null), 'image/png');
+          } else {
+            resolve(null);
+          }
+        } catch (e) {
+          resolve(null);
+        }
+      });
+    }
+
+    async function saveCanvasAsPng(canvas, filename) {
+      let dataUrl = '';
+      try {
+        dataUrl = canvas.toDataURL('image/png');
+      } catch (err) {
+        showToast('Could not export PNG (image security error).');
+        return;
+      }
+      const blob = await canvasToPngBlob(canvas);
+      const isMobileOrApp =
+        !!window.Capacitor ||
+        /Android|iPhone|iPad|iPod|Mobile/i.test(navigator.userAgent || '') ||
+        window.innerWidth <= 768;
+
+      if (isMobileOrApp) {
+        // Prefer native Share Sheet on mobile (allows Save to Gallery / WhatsApp / Files in 1 tap).
+        if (blob && navigator.share) {
+          try {
+            const file = new File([blob], filename, { type: 'image/png' });
+            if (!navigator.canShare || navigator.canShare({ files: [file] })) {
+              await navigator.share({ files: [file], title: filename });
+              showToast(`Ready to save/share: ${filename}`);
+              return;
+            }
+          } catch (err) {
+            if (err && err.name === 'AbortError') return;
+            // Fall through to in-app preview modal where user can long-press to save
+          }
+        }
+        // Fallback for Capacitor Android/iOS WebView when file share is unavailable:
+        openExportPreviewModal(blob, dataUrl, filename);
+        showToast('Tap Share / Save, or press & hold image to save.');
+        return;
+      }
+
+      // Desktop browser: instant direct PNG download
+      try {
+        const href = blob ? URL.createObjectURL(blob) : dataUrl;
+        const link = document.createElement('a');
+        link.download = filename;
+        link.href = href;
+        document.body.appendChild(link);
+        link.click();
+        link.remove();
+        if (blob) setTimeout(() => { try { URL.revokeObjectURL(href); } catch (e) {} }, 4000);
+        showToast(`Exported ${filename}`);
+      } catch (e) {
+        openExportPreviewModal(blob, dataUrl, filename);
+      }
     }
 
     function roundRect(ctx, x, y, w, h, r) {
@@ -13800,12 +13951,8 @@
       ctx.textAlign = 'center';
       ctx.fillText('BENZOFURY FC TACTICAL STUDIO  •  #MSL2027', W / 2, 1312);
 
-      const link = document.createElement('a');
-      link.download = `benzofury-matchday-${opp.toLowerCase().replace(/[^a-z0-9]+/g, '-')}.png`;
-      link.href = canvas.toDataURL('image/png');
-      link.click();
       document.getElementById('wa-modal').classList.remove('is-open');
-      showToast('WhatsApp Matchday Card downloaded!');
+      await saveCanvasAsPng(canvas, `benzofury-matchday-${opp.toLowerCase().replace(/[^a-z0-9]+/g, '-')}.png`);
     }
 
     function getZoneRoleLine(x, y) {
@@ -15126,6 +15273,11 @@
       bindAttendance();
       bindPracticeSessions();
       bindCalendar();
+      document.getElementById('export-preview-close')?.addEventListener('click', closeExportPreviewModal);
+      document.getElementById('export-preview-done')?.addEventListener('click', closeExportPreviewModal);
+      document.getElementById('export-preview-modal')?.addEventListener('click', (e) => {
+        if (e.target.id === 'export-preview-modal') closeExportPreviewModal();
+      });
       let scrollSaveTimer = null;
       window.addEventListener('scroll', () => {
         clearTimeout(scrollSaveTimer);
