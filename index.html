@@ -12958,6 +12958,13 @@
             const st = await res.json();
             if (st.state) {
               applySerializedState(st.state);
+              if (st.meta && typeof st.meta.revision === 'number') {
+                authState.revision = st.meta.revision;
+                authState.updatedBy = st.meta.updatedBy || authState.updatedBy;
+                authState.updatedAt = st.meta.updatedAt || authState.updatedAt;
+                authState.lastAction = st.meta.lastAction || authState.lastAction;
+                rtBroadcast('board', { meta: st.meta, state: st.state, clientId: CLIENT_ID });
+              }
               renderAllBoardUI();
               renderOpponentBoard();
             }

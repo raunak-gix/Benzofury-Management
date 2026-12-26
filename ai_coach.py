@@ -1229,6 +1229,123 @@ def execute_tool(
         effects["pendingConfirmation"] = conf
         return {"needsConfirmation": True, "message": conf["label"]}, effects
 
+    if tool_name == "calendar_list":
+        cal = board.setdefault("calendar", {"events": [], "fixtureSchedule": {}})
+        lines = []
+        for ev in (cal.get("events") or []):
+            if isinstance(ev, dict) and ev.get("date"):
+                lines.append(f"{ev['date']} {ev.get('time', '')} | {str(ev.get('type', 'event')).upper()} | {ev.get('title', '')}")
+        for fx in MSL2027_FIXTURES:
+            sch = (cal.get("fixtureSchedule") or {}).get(str(fx["id"]))
+            if isinstance(sch, dict) and sch.get("date"):
+                lines.append(f"{sch['date']} {sch.get('time', '')} | FIXTURE | {fx['t1']} vs {fx['t2']}")
+        lines.sort()
+        return {"events": lines}, effects
+
+    if tool_name == "calendar_add":
+        cal = board.setdefault("calendar", {"events": [], "fixtureSchedule": {}})
+        cal.setdefault("events", [])
+        ev_type = str(args.get("type") or "event").lower().strip()
+        if ev_type not in ("match", "practice", "event"):
+            ev_type = "event"
+        title = str(args.get("title") or "").strip()[:90]
+        date = str(args.get("date") or "").strip()[:10]
+        if not title or not re.match(r"^\d{4}-\d{2}-\d{2}$", date):
+            return {"error": "Provide a title and valid YYYY-MM-DD date."}, effects
+        ev = {
+            "id": f"cal-{int(time.time() * 1000)}-{secrets.token_hex(2)}",
+            "type": ev_type,
+            "title": title,
+            "date": date,
+            "time": str(args.get("time") or "").strip()[:5],
+            "venue": str(args.get("venue") or "").strip()[:80],
+            "notes": str(args.get("notes") or "").strip()[:600],
+        }
+        cal["events"].append(ev)
+        msg = f"Added {ev_type}: {title} on {date}"
+        save_board_state(conn, board, user, msg)
+        effects["actions"].append(msg)
+        effects["refreshBoard"] = True
+        return {"ok": True, "event": ev}, effects
+
+    if tool_name == "calendar_update":
+        cal = board.setdefault("calendar", {"events": [], "fixtureSchedule": {}})
+        q = str(args.get("matchTitle") or "").strip().lower()
+        target = next((e for e in (cal.get("events") or []) if q and (q == str(e.get("id", "")).lower() or q in str(e.get("title", "")).lower())), None)
+        if not target:
+            return {"error": f"Event matching '{args.get('matchTitle')}' not found."}, effects
+        if args.get("title"):
+            target["title"] = str(args["title"]).strip()[:90]
+        if args.get("type") in ("match", "practice", "event"):
+            target["type"] = args["type"]
+        if args.get("date") and re.match(r"^\d{4}-\d{2}-\d{2}$", str(args["date"]).strip()):
+            target["date"] = str(args["date"]).strip()
+        if args.get("time") is not None:
+            target["time"] = str(args["time"]).strip()[:5]
+        if args.get("venue") is not None:
+            target["venue"] = str(args["venue"]).strip()[:80]
+        if args.get("notes") is not None:
+            target["notes"] = str(args["notes"]).strip()[:600]
+        msg = f"Updated calendar: {target['title']} ({target['date']})"
+        save_board_state(conn, board, user, msg)
+        effects["actions"].append(msg)
+        effects["refreshBoard"] = True
+        return {"ok": True, "event": target}, effects
+
+    if tool_name == "calendar_schedule_fixture":
+        cal = board.setdefault("calendar", {"events": [], "fixtureSchedule": {}})
+        cal.setdefault("fixtureSchedule", {})
+        date = str(args.get("date") or "").strip()[:10]
+        if not re.match(r"^\d{4}-\d{2}-\d{2}$", date):
+            return {"error": "Provide a valid YYYY-MM-DD date."}, effects
+        fid = args.get("fixtureId")
+        q = str(args.get("matchQuery") or "").lower()
+        fx = next((f for f in MSL2027_FIXTURES if fid and f["id"] == int(fid)), None)
+        if not fx and q:
+            for f in MSL2027_FIXTURES:
+                a, b = f["t1"].lower(), f["t2"].lower()
+                if (a in q or (a == "benzo" and "benzofury" in q)) and (b in q or (b == "benzo" and "benzofury" in q)):
+                    fx = f
+                    break
+        if not fx:
+            return {"error": "Could not find matching MSL 2027 fixture."}, effects
+        cal["fixtureSchedule"][str(fx["id"])] = {
+            "date": date,
+            "time": str(args.get("time") or "").strip()[:5],
+            "venue": str(args.get("venue") or "").strip()[:80],
+        }
+        msg = f"Scheduled {fx['t1']} vs {fx['t2']} on {date}"
+        save_board_state(conn, board, user, msg)
+        effects["actions"].append(msg)
+        effects["refreshBoard"] = True
+        return {"ok": True, "fixture": fx}, effects
+
+    if tool_name == "calendar_delete":
+        cal = board.setdefault("calendar", {"events": [], "fixtureSchedule": {}})
+        q = str(args.get("targetTitle") or "").strip().lower()
+        ev = next((e for e in (cal.get("events") or []) if q and (q == str(e.get("id", "")).lower() or q in str(e.get("title", "")).lower())), None)
+        if ev:
+            conf = create_pending_confirmation(
+                user["id"], "calendar_delete",
+                f"Delete \"{ev.get('title')}\" ({ev.get('date')})",
+                "Removes this event from the shared team calendar.",
+                {"kind": "custom", "eventId": ev.get("id"), "title": ev.get("title")},
+            )
+            effects["pendingConfirmation"] = conf
+            return {"needsConfirmation": True, "message": conf["label"]}, effects
+        for fx in MSL2027_FIXTURES:
+            a, b = fx["t1"].lower(), fx["t2"].lower()
+            if (a in q or (a == "benzo" and "benzofury" in q)) and (b in q or (b == "benzo" and "benzofury" in q)) and str(fx["id"]) in (cal.get("fixtureSchedule") or {}):
+                conf = create_pending_confirmation(
+                    user["id"], "calendar_delete",
+                    f"Clear date for \"{fx['t1']} vs {fx['t2']}\"",
+                    "Clears the scheduled date from the calendar.",
+                    {"kind": "fixture", "fixtureId": fx["id"], "title": f"{fx['t1']} vs {fx['t2']}"},
+                )
+                effects["pendingConfirmation"] = conf
+                return {"needsConfirmation": True, "message": conf["label"]}, effects
+        return {"error": f"No calendar item matching '{args.get('targetTitle')}' found."}, effects
+
     if tool_name == "clear_formation_notes":
         form = str(args.get("formation") or board.get("activeFormationId") or "3-2-3-1-1")
         conf = create_pending_confirmation(
@@ -1298,6 +1415,17 @@ def execute_confirmed_action(conn: sqlite3.Connection, user: dict[str, Any], con
         msg = f"Cleared notes for {args['playerName']}"
         log_ai_edit(conn, user, msg)
         return {"ok": True, "reply": f"Done — {msg}.", "actions": [msg], "refreshPlayers": True, "refreshLog": True}
+
+    if tool == "calendar_delete":
+        cal = board.setdefault("calendar", {"events": [], "fixtureSchedule": {}})
+        if args.get("kind") == "custom":
+            cal["events"] = [e for e in (cal.get("events") or []) if e.get("id") != args.get("eventId")]
+            msg = f"Deleted calendar event: {args.get('title')}"
+        else:
+            (cal.get("fixtureSchedule") or {}).pop(str(args.get("fixtureId")), None)
+            msg = f"Cleared fixture date: {args.get('title')}"
+        save_board_state(conn, board, user, msg)
+        return {"ok": True, "reply": f"Done — {msg}.", "actions": [msg], "refreshBoard": True, "refreshLog": True}
 
     if tool == "delete_archive_match":
         season = args["season"]
@@ -1581,6 +1709,68 @@ GEMINI_TOOL_DECLARATIONS = [
         "parameters": {"type": "OBJECT", "properties": {"formation": {"type": "STRING"}}},
     },
     {
+        "name": "calendar_list",
+        "description": "List scheduled calendar events and MSL 2027 fixture dates.",
+        "parameters": {"type": "OBJECT", "properties": {"filter": {"type": "STRING"}}},
+    },
+    {
+        "name": "calendar_add",
+        "description": "Add a match/friendly, scheduled practice, or team event to the Calendar.",
+        "parameters": {
+            "type": "OBJECT",
+            "properties": {
+                "type": {"type": "STRING", "description": "match, practice, or event"},
+                "title": {"type": "STRING"},
+                "date": {"type": "STRING", "description": "YYYY-MM-DD"},
+                "time": {"type": "STRING", "description": "HH:MM optional"},
+                "venue": {"type": "STRING"},
+                "notes": {"type": "STRING"},
+            },
+            "required": ["type", "title", "date"],
+        },
+    },
+    {
+        "name": "calendar_update",
+        "description": "Edit or move an existing custom calendar event matched by title or id.",
+        "parameters": {
+            "type": "OBJECT",
+            "properties": {
+                "matchTitle": {"type": "STRING"},
+                "title": {"type": "STRING"},
+                "type": {"type": "STRING"},
+                "date": {"type": "STRING"},
+                "time": {"type": "STRING"},
+                "venue": {"type": "STRING"},
+                "notes": {"type": "STRING"},
+            },
+            "required": ["matchTitle"],
+        },
+    },
+    {
+        "name": "calendar_schedule_fixture",
+        "description": "Set or update date, time, and venue of an official MSL 2027 group fixture (e.g. Benzo vs Monks).",
+        "parameters": {
+            "type": "OBJECT",
+            "properties": {
+                "fixtureId": {"type": "NUMBER"},
+                "matchQuery": {"type": "STRING"},
+                "date": {"type": "STRING"},
+                "time": {"type": "STRING"},
+                "venue": {"type": "STRING"},
+            },
+            "required": ["date"],
+        },
+    },
+    {
+        "name": "calendar_delete",
+        "description": "Request confirmation to delete a custom calendar event or clear a scheduled fixture date.",
+        "parameters": {
+            "type": "OBJECT",
+            "properties": {"targetTitle": {"type": "STRING"}, "fixtureId": {"type": "NUMBER"}},
+            "required": ["targetTitle"],
+        },
+    },
+    {
         "name": "clear_player_notes",
         "description": "Request confirmation to clear notes for a player.",
         "parameters": {"type": "OBJECT", "properties": {"player": {"type": "STRING"}}, "required": ["player"]},
@@ -1606,13 +1796,25 @@ def _build_system_prompt(players: list[dict[str, Any]], board: dict[str, Any]) -
         f"Group {gk}: " + ", ".join(f"{t['name']} (P{t['p']} GD{t['gd']:+d} {t['pts']}pts)" for t in rows)
         for gk, rows in standings.items()
     ]
+    cal = board.get("calendar") or {}
+    cal_lines = []
+    for ev in (cal.get("events") or []):
+        if isinstance(ev, dict) and ev.get("date"):
+            cal_lines.append(f"- {ev['date']} {ev.get('time', '')} | {str(ev.get('type', 'event')).upper()} | {ev.get('title', '')}")
+    for fx in MSL2027_FIXTURES:
+        sch = (cal.get("fixtureSchedule") or {}).get(str(fx["id"]))
+        if isinstance(sch, dict) and sch.get("date"):
+            cal_lines.append(f"- {sch['date']} {sch.get('time', '')} | FIXTURE | {fx['t1']} vs {fx['t2']} (Group {fx['group']})")
+    cal_lines.sort()
+    today_iso = datetime.now(timezone.utc).strftime("%Y-%m-%d")
     return (
-        "You are Benzofury AI, the concise, practical assistant coach inside Benzofury FC's MSL 2027 Tactical Studio. "
+        f"You are Benzofury AI, the concise, practical assistant coach inside Benzofury FC's MSL 2027 Tactical Studio. Today is {today_iso}. "
         "You can read and modify the live club database using your tools (update players/ratings/availability/notes, "
-        "manage opponents and scouting notes, switch formations/phases, swap players, save presets, analyze live MSL 2027 groups/knockout paths/qualification math via analyze_tournament, and give data-driven lineup/tactical advice). "
-        "Always use the appropriate delete/clear tool for destructive requests — those automatically prompt the user for confirmation, so tell the user to click Confirm or Cancel. "
+        "manage opponents and scouting notes, switch formations/phases, swap players, save presets, manage the team Calendar via calendar_list/calendar_add/calendar_update/calendar_schedule_fixture/calendar_delete, analyze live MSL 2027 groups/knockout paths/qualification math via analyze_tournament, and give data-driven lineup/tactical advice). "
+        "Always use the appropriate delete/clear tool (including calendar_delete) for destructive requests — those automatically prompt the user for confirmation, so tell the user to click Confirm or Cancel. "
         "Keep answers concise, clear, and easy to read (or hear spoken aloud). "
         f"\nActive Formation: {board.get('activeFormationId', '3-2-3-1-1')}"
+        f"\nCalendar & Fixtures:\n" + ("\n".join(cal_lines) if cal_lines else "- No scheduled dates yet") +
         f"\nMSL 2027 Live Standings (QF: A1vC2[i], B1vD2[ii], C1vA2[iii], D1vB2[iv] | SF1: i v ii, SF2: iii v iv):\n" + "\n".join(tourn_lines) +
         f"\nSquad ({len(players)}):\n" + "\n".join(roster_lines) +
         f"\nOpponents:\n" + ("\n".join(opp_lines) if opp_lines else "- None")

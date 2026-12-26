@@ -778,6 +778,331 @@ function fallbackCustomPlay(prompt: string) {
   };
 }
 
+// ---------------- Signed Stateless AI Confirmation Tokens ----------------
+async function hmacSignHex(message: string): Promise<string> {
+  const key = await crypto.subtle.importKey(
+    "raw",
+    new TextEncoder().encode(SERVICE_ROLE_KEY),
+    { name: "HMAC", hash: "SHA-256" },
+    false,
+    ["sign"],
+  );
+  const sig = await crypto.subtle.sign("HMAC", key, new TextEncoder().encode(message));
+  return bytesToHex(new Uint8Array(sig));
+}
+
+function toBase64Url(str: string): string {
+  return btoa(unescape(encodeURIComponent(str))).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+}
+
+function fromBase64Url(b64url: string): string {
+  let b64 = b64url.replace(/-/g, "+").replace(/_/g, "/");
+  while (b64.length % 4) b64 += "=";
+  return decodeURIComponent(escape(atob(b64)));
+}
+
+async function createSignedConfirm(userId: number, tool: string, label: string, detail: string, args: Record<string, unknown>) {
+  const payload = { userId, tool, label, args, exp: Date.now() + 10 * 60 * 1000 };
+  const encoded = toBase64Url(JSON.stringify(payload));
+  const sig = await hmacSignHex(encoded);
+  return { id: `${encoded}.${sig}`, label, detail };
+}
+
+async function verifySignedConfirm(confirmId: string, userId: number): Promise<{ tool: string; label: string; args: Record<string, unknown> } | null> {
+  const dot = confirmId.indexOf(".");
+  if (dot <= 0) return null;
+  const encoded = confirmId.slice(0, dot);
+  const sig = confirmId.slice(dot + 1);
+  const expected = await hmacSignHex(encoded);
+  if (!timingSafeEqualHex(sig, expected)) return null;
+  try {
+    const parsed = JSON.parse(fromBase64Url(encoded));
+    if (!parsed || parsed.userId !== userId || typeof parsed.exp !== "number" || parsed.exp < Date.now()) return null;
+    return { tool: String(parsed.tool), label: String(parsed.label || ""), args: (parsed.args && typeof parsed.args === "object") ? parsed.args : {} };
+  } catch {
+    return null;
+  }
+}
+
+// ---------------- Calendar Helpers (Stored in board_state.calendar) ----------------
+function ensureCalendar(board: Record<string, unknown>): {
+  events: Array<Record<string, unknown>>;
+  fixtureSchedule: Record<string, { date: string; time?: string; venue?: string }>;
+} {
+  if (!board.calendar || typeof board.calendar !== "object" || Array.isArray(board.calendar)) {
+    board.calendar = { events: [], fixtureSchedule: {} };
+  }
+  const cal = board.calendar as Record<string, unknown>;
+  if (!Array.isArray(cal.events)) cal.events = [];
+  if (!cal.fixtureSchedule || typeof cal.fixtureSchedule !== "object" || Array.isArray(cal.fixtureSchedule)) {
+    cal.fixtureSchedule = {};
+  }
+  return cal as {
+    events: Array<Record<string, unknown>>;
+    fixtureSchedule: Record<string, { date: string; time?: string; venue?: string }>;
+  };
+}
+
+async function saveBoardStateByAi(board: Record<string, unknown>, user: UserRow, action: string): Promise<boolean> {
+  const current = await getBoardMeta();
+  const nextRev = Number(current?.revision ?? 0) + 1;
+  const nowIso = new Date().toISOString();
+  const updRes = await rest<BoardStateRow[]>("board_state?id=eq.1", {
+    method: "PATCH",
+    headers: { Prefer: "return=representation" },
+    body: JSON.stringify({
+      payload_json: board,
+      revision: nextRev,
+      updated_by_user_id: user.id,
+      updated_by_name: `${user.display_name} (via AI)`,
+      updated_at: nowIso,
+      last_action: action.slice(0, 160),
+    }),
+  });
+  return updRes.ok && Boolean(updRes.data && updRes.data[0]);
+}
+
+function findMslFixture(query: string, fixtureId?: number) {
+  if (fixtureId) {
+    const byId = MSL_FIXTURES.find((f) => f.id === Number(fixtureId));
+    if (byId) return byId;
+  }
+  const q = String(query || "").toLowerCase();
+  if (!q) return null;
+  for (const fx of MSL_FIXTURES) {
+    const a = fx.t1.toLowerCase();
+    const b = fx.t2.toLowerCase();
+    const aMatch = q.includes(a) || (a === "benzo" && q.includes("benzofury"));
+    const bMatch = q.includes(b) || (b === "benzo" && q.includes("benzofury"));
+    if (aMatch && bMatch) return fx;
+  }
+  return null;
+}
+
+function todayIsoUtc(): string {
+  return new Date().toISOString().slice(0, 10);
+}
+
+function normalizeIsoDate(raw: unknown): string {
+  const s = String(raw ?? "").trim();
+  if (/^\d{4}-\d{2}-\d{2}$/.test(s)) return s;
+  return "";
+}
+
+function normalizeTime24(raw: unknown): string {
+  const s = String(raw ?? "").trim();
+  if (/^\d{2}:\d{2}$/.test(s)) return s;
+  const m = /^(\d{1,2})(?::(\d{2}))?\s*(am|pm)?$/i.exec(s);
+  if (!m) return "";
+  let h = Number(m[1]);
+  const min = Number(m[2] ?? "0");
+  const ap = (m[3] ?? "").toLowerCase();
+  if (ap === "pm" && h < 12) h += 12;
+  if (ap === "am" && h === 12) h = 0;
+  if (h < 0 || h > 23 || min < 0 || min > 59) return "";
+  return `${String(h).padStart(2, "0")}:${String(min).padStart(2, "0")}`;
+}
+
+function buildCalendarSummary(board: Record<string, unknown>, practiceSlides: PracticeRow[]): string {
+  const cal = ensureCalendar(board);
+  const lines: string[] = [];
+  for (const ev of cal.events) {
+    if (!ev || !ev.date) continue;
+    lines.push(`[EVENT id=${ev.id}] ${ev.date}${ev.time ? " " + ev.time : ""} | ${String(ev.type || "event").toUpperCase()} | ${ev.title}${ev.venue ? " @ " + ev.venue : ""}${ev.notes ? " (" + ev.notes + ")" : ""}`);
+  }
+  for (const fx of MSL_FIXTURES) {
+    const sch = cal.fixtureSchedule[String(fx.id)];
+    if (sch && sch.date) {
+      lines.push(`[FIXTURE id=${fx.id}] ${sch.date}${sch.time ? " " + sch.time : ""} | MATCH | ${fx.t1} vs ${fx.t2} (Group ${fx.group})${sch.venue ? " @ " + sch.venue : ""}`);
+    }
+  }
+  for (const ps of practiceSlides) {
+    if (ps.session_date) {
+      lines.push(`[PRACTICE_SLIDE id=${ps.id}] ${ps.session_date} | PRACTICE | ${ps.title}${ps.focus ? " (" + ps.focus + ")" : ""}`);
+    }
+  }
+  lines.sort();
+  return lines.length > 0 ? lines.join("\n") : "No calendar events or fixture dates scheduled yet.";
+}
+
+const AI_CALENDAR_TOOLS = [
+  {
+    function_declarations: [
+      {
+        name: "calendar_list",
+        description: "List scheduled calendar events, MSL 2027 fixture dates, and saved practice session slides.",
+        parameters: {
+          type: "OBJECT",
+          properties: {
+            filter: { type: "STRING", description: "Optional filter: ALL, match, practice, or event" },
+          },
+        },
+      },
+      {
+        name: "calendar_add",
+        description: "Add a new custom match/friendly, scheduled practice session, or team event to the Calendar.",
+        parameters: {
+          type: "OBJECT",
+          properties: {
+            type: { type: "STRING", description: "One of: match, practice, event" },
+            title: { type: "STRING", description: "Short clear title, e.g. Friendly vs Jager FC, Team Meeting" },
+            date: { type: "STRING", description: "Date in YYYY-MM-DD format" },
+            time: { type: "STRING", description: "Optional 24h time in HH:MM format" },
+            venue: { type: "STRING", description: "Optional ground or venue name" },
+            notes: { type: "STRING", description: "Optional extra notes" },
+          },
+          required: ["type", "title", "date"],
+        },
+      },
+      {
+        name: "calendar_update",
+        description: "Edit or move an existing custom calendar event matched by its title or id.",
+        parameters: {
+          type: "OBJECT",
+          properties: {
+            matchTitle: { type: "STRING", description: "Existing event title (or partial title) or id to find" },
+            title: { type: "STRING", description: "New title (optional)" },
+            type: { type: "STRING", description: "New type: match, practice, event (optional)" },
+            date: { type: "STRING", description: "New date YYYY-MM-DD (optional)" },
+            time: { type: "STRING", description: "New time HH:MM (optional)" },
+            venue: { type: "STRING", description: "New venue (optional)" },
+            notes: { type: "STRING", description: "New notes (optional)" },
+          },
+          required: ["matchTitle"],
+        },
+      },
+      {
+        name: "calendar_schedule_fixture",
+        description: "Set or update the date, kickoff time, and venue of an official MSL 2027 group fixture (e.g. Benzo vs Monks, Benzo vs Jager, Intercity vs Cosmic).",
+        parameters: {
+          type: "OBJECT",
+          properties: {
+            fixtureId: { type: "NUMBER", description: "Fixture ID (1..12) if known" },
+            matchQuery: { type: "STRING", description: "Team names, e.g. 'Benzo vs Monks'" },
+            date: { type: "STRING", description: "Date YYYY-MM-DD" },
+            time: { type: "STRING", description: "Optional time HH:MM" },
+            venue: { type: "STRING", description: "Optional venue" },
+          },
+          required: ["date"],
+        },
+      },
+      {
+        name: "calendar_delete",
+        description: "Request user confirmation before deleting a custom calendar event OR clearing an official MSL 2027 fixture date.",
+        parameters: {
+          type: "OBJECT",
+          properties: {
+            targetTitle: { type: "STRING", description: "Event title or fixture teams like 'Benzo vs Monks'" },
+            fixtureId: { type: "NUMBER", description: "Optional MSL fixture ID (1..12)" },
+          },
+          required: ["targetTitle"],
+        },
+      },
+    ],
+  },
+];
+
+async function executeCalendarTool(
+  name: string,
+  args: Record<string, unknown>,
+  board: Record<string, unknown>,
+  user: UserRow,
+  practiceSlides: PracticeRow[],
+): Promise<{ result: Record<string, unknown>; action?: string; refreshBoard?: boolean; pendingConfirmation?: { id: string; label: string; detail: string } }> {
+  const cal = ensureCalendar(board);
+
+  if (name === "calendar_list") {
+    return { result: { calendar: buildCalendarSummary(board, practiceSlides) } };
+  }
+
+  if (name === "calendar_add") {
+    const rawType = String(args.type ?? "event").toLowerCase().trim();
+    const type = (rawType === "match" || rawType === "practice" || rawType === "event") ? rawType : "event";
+    const title = String(args.title ?? "").trim().slice(0, 90);
+    const date = normalizeIsoDate(args.date);
+    if (!title || !date) return { result: { error: "Need a valid title and date (YYYY-MM-DD)." } };
+    const time = normalizeTime24(args.time);
+    const venue = String(args.venue ?? "").trim().slice(0, 80);
+    const notes = String(args.notes ?? "").trim().slice(0, 600);
+    const ev = { id: `cal-${Date.now()}-${randomHex(3)}`, type, title, date, time, venue, notes };
+    cal.events.push(ev);
+    const action = `Added ${type}: ${title} on ${date}${time ? " " + time : ""}`;
+    await saveBoardStateByAi(board, user, action);
+    return { result: { ok: true, event: ev }, action, refreshBoard: true };
+  }
+
+  if (name === "calendar_update") {
+    const q = String(args.matchTitle ?? "").trim().toLowerCase();
+    const ev = cal.events.find((e) =>
+      String(e.id ?? "").toLowerCase() === q ||
+      String(e.title ?? "").toLowerCase() === q ||
+      String(e.title ?? "").toLowerCase().includes(q),
+    );
+    if (!ev) return { result: { error: `No calendar event matching "${args.matchTitle}" found.` } };
+    if (args.title) ev.title = String(args.title).trim().slice(0, 90);
+    if (args.type) {
+      const rt = String(args.type).toLowerCase().trim();
+      if (rt === "match" || rt === "practice" || rt === "event") ev.type = rt;
+    }
+    if (args.date) {
+      const nd = normalizeIsoDate(args.date);
+      if (nd) ev.date = nd;
+    }
+    if (args.time !== undefined && args.time !== "") ev.time = normalizeTime24(args.time);
+    if (args.venue !== undefined) ev.venue = String(args.venue).trim().slice(0, 80);
+    if (args.notes !== undefined) ev.notes = String(args.notes).trim().slice(0, 600);
+    const action = `Updated calendar: ${ev.title} (${ev.date}${ev.time ? " " + ev.time : ""})`;
+    await saveBoardStateByAi(board, user, action);
+    return { result: { ok: true, event: ev }, action, refreshBoard: true };
+  }
+
+  if (name === "calendar_schedule_fixture") {
+    const fx = findMslFixture(String(args.matchQuery ?? ""), args.fixtureId ? Number(args.fixtureId) : undefined);
+    const date = normalizeIsoDate(args.date);
+    if (!fx) return { result: { error: "Could not identify which MSL 2027 fixture to schedule." } };
+    if (!date) return { result: { error: "Please provide a valid date in YYYY-MM-DD format." } };
+    const time = normalizeTime24(args.time);
+    const venue = String(args.venue ?? "").trim().slice(0, 80);
+    cal.fixtureSchedule[String(fx.id)] = { date, time, venue };
+    const action = `Scheduled ${fx.t1} vs ${fx.t2} on ${date}${time ? " " + time : ""}`;
+    await saveBoardStateByAi(board, user, action);
+    return { result: { ok: true, fixture: fx, schedule: cal.fixtureSchedule[String(fx.id)] }, action, refreshBoard: true };
+  }
+
+  if (name === "calendar_delete") {
+    const q = String(args.targetTitle ?? "").trim().toLowerCase();
+    const customMatch = cal.events.find((e) =>
+      String(e.id ?? "").toLowerCase() === q ||
+      String(e.title ?? "").toLowerCase() === q ||
+      (q.length >= 2 && String(e.title ?? "").toLowerCase().includes(q)),
+    );
+    if (customMatch) {
+      const conf = await createSignedConfirm(
+        user.id,
+        "calendar_delete",
+        `Delete "${customMatch.title}" (${customMatch.date})`,
+        "This removes the event from the shared team calendar.",
+        { kind: "custom", eventId: customMatch.id, title: customMatch.title },
+      );
+      return { result: { needsConfirmation: true, message: conf.label }, pendingConfirmation: conf };
+    }
+    const fx = findMslFixture(String(args.targetTitle ?? ""), args.fixtureId ? Number(args.fixtureId) : undefined);
+    if (fx && cal.fixtureSchedule[String(fx.id)]) {
+      const conf = await createSignedConfirm(
+        user.id,
+        "calendar_delete",
+        `Clear date for "${fx.t1} vs ${fx.t2}"`,
+        "This removes the scheduled date from the calendar (the fixture itself remains).",
+        { kind: "fixture", fixtureId: fx.id, title: `${fx.t1} vs ${fx.t2}` },
+      );
+      return { result: { needsConfirmation: true, message: conf.label }, pendingConfirmation: conf };
+    }
+    return { result: { error: `No scheduled event or fixture matching "${args.targetTitle}" found.` } };
+  }
+
+  return { result: { error: `Unknown tool: ${name}` } };
+}
+
 async function callGemini(systemPrompt: string, userParts: Array<Record<string, unknown>>): Promise<string | null> {
   if (!GEMINI_API_KEY) return null;
   const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(GEMINI_MODEL)}:generateContent?key=${encodeURIComponent(GEMINI_API_KEY)}`;
@@ -794,6 +1119,68 @@ async function callGemini(systemPrompt: string, userParts: Array<Record<string, 
   const json = await res.json();
   const text = json?.candidates?.[0]?.content?.parts?.[0]?.text;
   return typeof text === "string" ? text.trim() : null;
+}
+
+async function callGeminiWithTools(
+  systemPrompt: string,
+  userParts: Array<Record<string, unknown>>,
+  board: Record<string, unknown>,
+  user: UserRow,
+  practiceSlides: PracticeRow[],
+): Promise<{
+  ok: boolean;
+  reply: string;
+  actions: string[];
+  refreshBoard: boolean;
+  pendingConfirmation: { id: string; label: string; detail: string } | null;
+} | null> {
+  if (!GEMINI_API_KEY) return null;
+  const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(GEMINI_MODEL)}:generateContent?key=${encodeURIComponent(GEMINI_API_KEY)}`;
+  const contents: Array<Record<string, unknown>> = [{ role: "user", parts: userParts }];
+  const actions: string[] = [];
+  let refreshBoard = false;
+  let pendingConfirmation: { id: string; label: string; detail: string } | null = null;
+  let reply = "";
+
+  for (let round = 0; round < 3; round++) {
+    const res = await fetch(endpoint, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        system_instruction: { parts: [{ text: systemPrompt }] },
+        contents,
+        tools: AI_CALENDAR_TOOLS,
+        generationConfig: { temperature: 0.35, maxOutputTokens: 1024 },
+      }),
+    });
+    if (!res.ok) return null;
+    const json = await res.json();
+    const parts = json?.candidates?.[0]?.content?.parts ?? [];
+    if (!Array.isArray(parts) || parts.length === 0) break;
+    contents.push({ role: "model", parts });
+
+    const fnCalls = parts.filter((p: Record<string, unknown>) => p.functionCall).map((p: Record<string, unknown>) => p.functionCall as { name: string; args?: Record<string, unknown> });
+    const textParts = parts.filter((p: Record<string, unknown>) => typeof p.text === "string").map((p: Record<string, unknown>) => p.text as string);
+    if (textParts.length > 0) reply = textParts.join("\n").trim();
+    if (fnCalls.length === 0) break;
+
+    const fnResponses: Array<Record<string, unknown>> = [];
+    for (const fc of fnCalls) {
+      const out = await executeCalendarTool(fc.name, fc.args ?? {}, board, user, practiceSlides);
+      if (out.action) actions.push(out.action);
+      if (out.refreshBoard) refreshBoard = true;
+      if (out.pendingConfirmation) pendingConfirmation = out.pendingConfirmation;
+      fnResponses.push({ functionResponse: { name: fc.name, response: { result: out.result } } });
+    }
+    contents.push({ role: "user", parts: fnResponses });
+  }
+
+  if (!reply) {
+    if (pendingConfirmation) reply = `Please confirm: ${pendingConfirmation.label}?`;
+    else if (actions.length > 0) reply = "Done! " + actions.join("; ");
+    else reply = "Done!";
+  }
+  return { ok: true, reply, actions, refreshBoard, pendingConfirmation };
 }
 
 // ---------------- Body & Route Helpers ----------------
@@ -1339,13 +1726,19 @@ Deno.serve(async (req: Request) => {
         return jsonResponse(400, { error: "Type or speak a message first." });
       }
 
-      const [pRes, bRes] = await Promise.all([
+      const [pRes, bRes, psRes] = await Promise.all([
         rest<PlayerRow[]>("players?select=*"),
         rest<BoardStateRow[]>("board_state?select=payload_json&id=eq.1&limit=1"),
+        rest<PracticeRow[]>("practice_sessions?select=id,title,session_date,focus&order=sort_order.asc"),
       ]);
       const players = (pRes.ok && pRes.data ? pRes.data : []).map(serializePlayer);
-      const board = bRes.ok && bRes.data && bRes.data[0] ? bRes.data[0].payload_json : null;
+      const board: Record<string, unknown> = (bRes.ok && bRes.data && bRes.data[0] && bRes.data[0].payload_json)
+        ? bRes.data[0].payload_json
+        : {};
+      const practiceSlides = psRes.ok && psRes.data ? psRes.data : [];
       const standingsText = buildStandingsSummary(board);
+      const calendarText = buildCalendarSummary(board, practiceSlides);
+      const todayIso = todayIsoUtc();
 
       // Quick Google Sheet sync command shortcut
       if (message && /\b(sync|refresh|pull|update)\b.*\b(sheet|google sheet|spreadsheet|roster)\b/i.test(message)) {
@@ -1364,7 +1757,12 @@ Deno.serve(async (req: Request) => {
       ).join("\n");
 
       const systemPrompt = `You are Benzofury FC AI Tactical Coach inside the MSL 2027 Tactical Studio.
-Be concise, practical, and coach-friendly. Answer using the live squad & tournament data below.
+Today's date is ${todayIso}. Resolve relative dates like "today", "tomorrow", "next Friday", or "5 Jan" accurately to YYYY-MM-DD (prefer upcoming date if no year given).
+Be concise, practical, and coach-friendly. You have calendar tools to list, add, edit/move, schedule MSL 2027 fixture dates, and request confirmation to delete calendar events or clear fixture dates.
+ALWAYS call calendar_delete when asked to delete/remove a calendar event or fixture date so the user sees a Confirm Delete button.
+
+CURRENT CALENDAR & SCHEDULE:
+${calendarText}
 
 CURRENT SQUAD (${players.length} players):
 ${squadSummary}
@@ -1378,19 +1776,90 @@ Coaches: Raunak Das (Goalkeeping), Auvik Das (Scouting), Tapobrata Roy (Attackin
         const parts: Array<Record<string, unknown>> = [];
         if (audioBase64) {
           parts.push({ inline_data: { mime_type: audioMime, data: audioBase64 } });
-          parts.push({ text: message || "Listen to this voice message from the coach and respond helpfully." });
+          parts.push({ text: message || "Listen to this voice message from the coach and execute any requested calendar or coaching action." });
         } else {
           parts.push({ text: message });
         }
-        const reply = await callGemini(systemPrompt, parts);
-        if (reply) {
-          return jsonResponse(200, { ok: true, mode: "gemini", reply, actions: [] });
+        const toolRes = await callGeminiWithTools(systemPrompt, parts, board, user, practiceSlides);
+        if (toolRes) {
+          return jsonResponse(200, {
+            ok: true,
+            mode: "gemini",
+            reply: toolRes.reply,
+            actions: toolRes.actions,
+            refreshBoard: toolRes.refreshBoard,
+            pendingConfirmation: toolRes.pendingConfirmation,
+          });
         }
       }
 
-      // Helpful built-in fallback
+      // Smart built-in offline calendar + info fallback
       const low = message.toLowerCase();
-      let reply = `Live MSL 2027 snapshot:\n${standingsText}\n\nAsk me about squad matchups, injured players, knockout paths, or say "sync google sheet".`;
+      const isoMatch = message.match(/\b(\d{4}-\d{2}-\d{2})\b/);
+      const timeMatch = message.match(/\b(?:at\s+)?(\d{1,2}(?::\d{2})?\s*(?:am|pm)|\d{2}:\d{2})\b/i);
+      const parsedTime = timeMatch ? normalizeTime24(timeMatch[1]) : "";
+      const venueMatch = message.match(/\b(?:at|venue)\s+(?!\d)([^,.\n]+?)(?:\s+on\b|\s+at\s+\d|$)/i);
+      const parsedVenue = venueMatch ? venueMatch[1].trim() : "";
+
+      if (/\b(delete|remove|cancel|clear)\b/.test(low) && /\b(calendar|event|meeting|friendly|match|practice|schedule|fixture|date)\b/.test(low) || /\b(delete|remove)\b/.test(low)) {
+        const cleaned = message.replace(/\b(please|can you|delete|remove|cancel|clear|from|the|calendar|schedule|date|for|event)\b/gi, " ").replace(/\s+/g, " ").trim();
+        if (cleaned) {
+          const out = await executeCalendarTool("calendar_delete", { targetTitle: cleaned }, board, user, practiceSlides);
+          if (out.pendingConfirmation) {
+            return jsonResponse(200, {
+              ok: true,
+              mode: "builtin",
+              reply: `Please confirm: ${out.pendingConfirmation.label}?`,
+              pendingConfirmation: out.pendingConfirmation,
+            });
+          }
+        }
+      }
+
+      if (isoMatch && /\b(schedule|set date|move|reschedule)\b/.test(low)) {
+        const fx = findMslFixture(message);
+        if (fx) {
+          const out = await executeCalendarTool("calendar_schedule_fixture", {
+            fixtureId: fx.id, date: isoMatch[1], time: parsedTime, venue: parsedVenue,
+          }, board, user, practiceSlides);
+          return jsonResponse(200, {
+            ok: true, mode: "builtin",
+            reply: out.action ? `Done! ${out.action}.` : String(out.result.error ?? "Updated fixture."),
+            actions: out.action ? [out.action] : [],
+            refreshBoard: Boolean(out.refreshBoard),
+          });
+        }
+      }
+
+      if (isoMatch && /\b(add|schedule|create|book)\b/.test(low)) {
+        const evType = /\b(practice|training|session|drill)\b/.test(low)
+          ? "practice"
+          : /\b(match|friendly|game|vs)\b/.test(low)
+          ? "match"
+          : "event";
+        const title = message
+          .replace(/\b(please|can you|add|schedule|create|book|a|an|on|to the calendar|calendar|for)\b/gi, " ")
+          .replace(isoMatch[0], " ")
+          .replace(/\bat\s+\d{1,2}(?::\d{2})?\s*(?:am|pm)?\b/gi, " ")
+          .replace(/\s+/g, " ")
+          .trim()
+          .slice(0, 80) || "Team Event";
+        const out = await executeCalendarTool("calendar_add", {
+          type: evType, title, date: isoMatch[1], time: parsedTime, venue: parsedVenue,
+        }, board, user, practiceSlides);
+        return jsonResponse(200, {
+          ok: true, mode: "builtin",
+          reply: out.action ? `Done! ${out.action}.` : String(out.result.error ?? "Could not add event."),
+          actions: out.action ? [out.action] : [],
+          refreshBoard: Boolean(out.refreshBoard),
+        });
+      }
+
+      if (/\b(calendar|schedule|upcoming|next match|when is|when's)\b/.test(low)) {
+        return jsonResponse(200, { ok: true, mode: "builtin", reply: `Current Calendar:\n${calendarText}`, actions: [] });
+      }
+
+      let reply = `Live MSL 2027 snapshot:\n${standingsText}\n\nTry: "What's on our calendar?", "Add Friendly vs Jager on 2027-01-12 at 16:30", "Schedule Benzo vs Monks on 2027-01-15", or "sync google sheet".`;
       if (low.includes("injur") || low.includes("doubt") || low.includes("avail")) {
         const unavailable = players.filter((p) => p.availability !== "FIT");
         reply = unavailable.length
@@ -1404,7 +1873,35 @@ Coaches: Raunak Das (Goalkeeping), Auvik Das (Scouting), Tapobrata Roy (Attackin
 
     // POST /ai/confirm
     if (method === "POST" && route === "/ai/confirm") {
-      return jsonResponse(200, { ok: true, cancelled: false, reply: "Confirmed." });
+      const { data, error } = await readJsonBody(req);
+      if (error || !data) return error!;
+      const confirmId = String(data.confirmId ?? "").trim();
+      const approve = Boolean(data.approve);
+      if (!confirmId) return jsonResponse(400, { error: "Missing confirmation ID." });
+
+      const item = await verifySignedConfirm(confirmId, user.id);
+      if (!item) return jsonResponse(404, { ok: false, error: "Confirmation expired or invalid." });
+      if (!approve) return jsonResponse(200, { ok: true, cancelled: true, reply: `Cancelled: ${item.label}.` });
+
+      if (item.tool === "calendar_delete") {
+        const bRes = await rest<BoardStateRow[]>("board_state?select=payload_json&id=eq.1&limit=1");
+        const board: Record<string, unknown> = (bRes.ok && bRes.data && bRes.data[0] && bRes.data[0].payload_json)
+          ? bRes.data[0].payload_json
+          : {};
+        const cal = ensureCalendar(board);
+        let msg = "";
+        if (item.args.kind === "custom") {
+          cal.events = cal.events.filter((e) => e.id !== item.args.eventId);
+          msg = `Deleted calendar event: ${item.args.title}`;
+        } else if (item.args.kind === "fixture") {
+          delete cal.fixtureSchedule[String(item.args.fixtureId)];
+          msg = `Cleared fixture date: ${item.args.title}`;
+        }
+        await saveBoardStateByAi(board, user, msg);
+        return jsonResponse(200, { ok: true, reply: `Done — ${msg}.`, actions: [msg], refreshBoard: true });
+      }
+
+      return jsonResponse(400, { ok: false, error: "Unsupported confirmation action." });
     }
 
     return jsonResponse(404, { error: "Not found." });
