@@ -5763,6 +5763,379 @@
       color: var(--text-muted);
       text-align: right;
     }
+
+    /* ================= TEAM CALENDAR PAGE ================= */
+    .calendar-view {
+      display: none;
+      flex-direction: column;
+      gap: 16px;
+    }
+    body.page-calendar .formation-strip,
+    body.page-calendar .workspace,
+    body.page-calendar .notes-section,
+    body.page-calendar .opponent-section,
+    body.page-calendar .matchday-section,
+    body.page-calendar .playbook-section,
+    body.page-calendar .archive-view,
+    body.page-calendar .fixtures-view,
+    body.page-calendar .attendance-view,
+    body.page-calendar .practice-view {
+      display: none !important;
+    }
+    body.page-calendar .calendar-view {
+      display: flex;
+    }
+    body.page-practice .calendar-view {
+      display: none !important;
+    }
+
+    .cal-toolbar-card {
+      padding: 14px 16px;
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+    }
+    .cal-toolbar-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      flex-wrap: wrap;
+    }
+    .cal-month-nav {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+    .cal-month-title {
+      font-size: 18px;
+      font-weight: 900;
+      color: #f8fafc;
+      letter-spacing: -0.01em;
+      min-width: 158px;
+      text-align: center;
+    }
+    .cal-actions {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+    .cal-grid-wrap {
+      padding: 12px;
+      border-radius: 14px;
+      background: rgba(6, 13, 24, 0.78);
+      border: 1px solid rgba(148, 163, 184, 0.16);
+    }
+    .cal-weekdays {
+      display: grid;
+      grid-template-columns: repeat(7, minmax(0, 1fr));
+      gap: 6px;
+      margin-bottom: 6px;
+    }
+    .cal-weekday {
+      text-align: center;
+      font-size: 10px;
+      font-weight: 800;
+      letter-spacing: 0.08em;
+      text-transform: uppercase;
+      color: var(--text-muted);
+      padding: 4px 0;
+    }
+    .cal-days-grid {
+      display: grid;
+      grid-template-columns: repeat(7, minmax(0, 1fr));
+      gap: 6px;
+    }
+    .cal-day-cell {
+      min-height: 92px;
+      padding: 6px 6px 5px;
+      border-radius: 10px;
+      background: rgba(15, 25, 42, 0.62);
+      border: 1px solid rgba(148, 163, 184, 0.12);
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+      cursor: pointer;
+      transition: all 0.14s ease;
+      text-align: left;
+      overflow: hidden;
+    }
+    .cal-day-cell:hover {
+      background: rgba(26, 42, 66, 0.85);
+      border-color: rgba(56, 189, 248, 0.45);
+    }
+    .cal-day-cell.is-other-month {
+      opacity: 0.36;
+      background: rgba(8, 14, 24, 0.45);
+    }
+    .cal-day-cell.is-today {
+      border-color: rgba(56, 189, 248, 0.85);
+      box-shadow: inset 0 0 0 1px rgba(56, 189, 248, 0.4);
+    }
+    .cal-day-cell.is-selected {
+      background: linear-gradient(155deg, rgba(14, 165, 233, 0.22), rgba(15, 25, 42, 0.9));
+      border-color: #38bdf8;
+      box-shadow: 0 0 0 2px rgba(56, 189, 248, 0.24);
+    }
+    .cal-day-num-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 4px;
+    }
+    .cal-day-num {
+      font-size: 11.5px;
+      font-weight: 800;
+      color: #e2e8f0;
+      font-variant-numeric: tabular-nums;
+      min-width: 20px;
+      height: 20px;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      border-radius: 6px;
+    }
+    .cal-day-cell.is-today .cal-day-num {
+      background: #0ea5e9;
+      color: #ffffff;
+    }
+    .cal-day-pills {
+      display: flex;
+      flex-direction: column;
+      gap: 2px;
+      min-width: 0;
+    }
+    .cal-pill {
+      font-size: 9.5px;
+      font-weight: 700;
+      padding: 2px 5px;
+      border-radius: 5px;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      line-height: 1.25;
+      border-left: 2.5px solid transparent;
+    }
+    .cal-pill.type-match {
+      background: rgba(244, 63, 94, 0.2);
+      color: #fecdd3;
+      border-left-color: #fb7185;
+    }
+    .cal-pill.type-practice {
+      background: rgba(14, 165, 233, 0.2);
+      color: #bae6fd;
+      border-left-color: #38bdf8;
+    }
+    .cal-pill.type-event {
+      background: rgba(245, 158, 11, 0.2);
+      color: #fde68a;
+      border-left-color: #fbbf24;
+    }
+    .cal-dots-row {
+      display: none;
+      gap: 3px;
+      flex-wrap: wrap;
+      justify-content: center;
+      margin-top: 2px;
+    }
+    .cal-dot {
+      width: 6px;
+      height: 6px;
+      border-radius: 50%;
+    }
+    .cal-dot.type-match { background: #fb7185; }
+    .cal-dot.type-practice { background: #38bdf8; }
+    .cal-dot.type-event { background: #fbbf24; }
+
+    .cal-more-lbl {
+      font-size: 9px;
+      color: var(--text-muted);
+      font-weight: 700;
+      padding-left: 2px;
+    }
+
+    .cal-panels-grid {
+      display: grid;
+      grid-template-columns: minmax(0, 1fr) minmax(0, 1.15fr);
+      gap: 14px;
+    }
+    @media (max-width: 880px) {
+      .cal-panels-grid { grid-template-columns: 1fr; }
+    }
+    @media (max-width: 680px) {
+      .cal-month-title {
+        font-size: 15px;
+        min-width: 120px;
+      }
+      .cal-grid-wrap {
+        padding: 8px;
+      }
+      .cal-days-grid,
+      .cal-weekdays {
+        gap: 4px;
+      }
+      .cal-day-cell {
+        min-height: 52px;
+        padding: 4px 2px;
+        align-items: center;
+      }
+      .cal-day-num-row {
+        justify-content: center;
+        width: 100%;
+      }
+      .cal-day-pills { display: none; }
+      .cal-dots-row { display: flex; }
+    }
+
+    .cal-panel-card {
+      padding: 15px 16px;
+      display: flex;
+      flex-direction: column;
+      gap: 11px;
+    }
+    .cal-item-list {
+      display: flex;
+      flex-direction: column;
+      gap: 9px;
+    }
+    .cal-item-card {
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+      padding: 11px 12px;
+      border-radius: 12px;
+      background: rgba(7, 15, 28, 0.85);
+      border: 1px solid rgba(148, 163, 184, 0.16);
+      border-left: 3.5px solid #38bdf8;
+    }
+    .cal-item-card.type-match { border-left-color: #fb7185; }
+    .cal-item-card.type-practice { border-left-color: #38bdf8; }
+    .cal-item-card.type-event { border-left-color: #fbbf24; }
+    .cal-item-top {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+    .cal-type-badge {
+      font-size: 9.5px;
+      font-weight: 900;
+      letter-spacing: 0.06em;
+      text-transform: uppercase;
+      padding: 2px 7px;
+      border-radius: 999px;
+    }
+    .cal-type-badge.type-match { background: rgba(244, 63, 94, 0.2); color: #fecdd3; border: 1px solid rgba(244, 63, 94, 0.42); }
+    .cal-type-badge.type-practice { background: rgba(14, 165, 233, 0.2); color: #bae6fd; border: 1px solid rgba(56, 189, 248, 0.42); }
+    .cal-type-badge.type-event { background: rgba(245, 158, 11, 0.2); color: #fde68a; border: 1px solid rgba(245, 158, 11, 0.42); }
+    .cal-countdown {
+      font-size: 9.5px;
+      font-weight: 800;
+      padding: 2px 7px;
+      border-radius: 999px;
+      background: rgba(16, 212, 142, 0.18);
+      color: #6ee7b7;
+      border: 1px solid rgba(16, 212, 142, 0.35);
+    }
+    .cal-countdown.is-past {
+      background: rgba(148, 163, 184, 0.15);
+      color: #94a3b8;
+      border-color: rgba(148, 163, 184, 0.28);
+    }
+    .cal-item-title {
+      font-size: 13.5px;
+      font-weight: 800;
+      color: #f8fafc;
+    }
+    .cal-item-meta {
+      font-size: 11.5px;
+      color: var(--text-muted);
+      display: flex;
+      gap: 10px;
+      flex-wrap: wrap;
+    }
+    .cal-item-notes {
+      font-size: 12px;
+      color: #cbd5e1;
+      line-height: 1.45;
+      white-space: pre-wrap;
+    }
+    .cal-item-actions {
+      display: flex;
+      gap: 6px;
+      flex-wrap: wrap;
+      margin-top: 2px;
+    }
+    .cal-legend {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      flex-wrap: wrap;
+      font-size: 11px;
+      color: var(--text-muted);
+    }
+    .cal-legend span {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+    }
+
+    /* Calendar Modal Overlay */
+    .cal-modal-backdrop {
+      position: fixed;
+      inset: 0;
+      z-index: 950;
+      background: rgba(2, 8, 16, 0.78);
+      backdrop-filter: blur(6px);
+      display: none;
+      align-items: center;
+      justify-content: center;
+      padding: 16px;
+    }
+    .cal-modal-backdrop.is-open { display: flex; }
+    .cal-modal {
+      width: 100%;
+      max-width: 480px;
+      max-height: 88dvh;
+      overflow-y: auto;
+      padding: 18px 20px;
+      border-radius: 16px;
+      background: linear-gradient(165deg, #0d1a2c, #07101c);
+      border: 1px solid rgba(56, 189, 248, 0.35);
+      box-shadow: 0 24px 60px rgba(0, 0, 0, 0.55);
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+    }
+    .cal-modal.is-wide { max-width: 680px; }
+    .cal-form-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 10px;
+    }
+    @media (max-width: 520px) {
+      .cal-form-grid { grid-template-columns: 1fr; }
+    }
+    .cal-fx-sched-row {
+      display: grid;
+      grid-template-columns: minmax(150px, 1.4fr) 130px 96px minmax(110px, 1fr);
+      gap: 6px;
+      align-items: center;
+      padding: 8px 10px;
+      border-radius: 10px;
+      background: rgba(15, 25, 42, 0.65);
+      border: 1px solid rgba(148, 163, 184, 0.14);
+    }
+    .cal-fx-sched-row.is-benzo {
+      border-color: rgba(56, 189, 248, 0.45);
+      background: rgba(14, 165, 233, 0.1);
+    }
+    @media (max-width: 620px) {
+      .cal-fx-sched-row { grid-template-columns: 1fr 1fr; }
+      .cal-fx-sched-row .cal-fx-name { grid-column: 1 / -1; }
+    }
   </style>
 </head>
 <body class="auth-locked">
@@ -5895,6 +6268,10 @@
       <button class="page-nav-btn" data-page="practice" type="button">
         <span>Practice Sessions</span>
         <span id="nav-practice-badge" class="page-nav-badge">0 Slides</span>
+      </button>
+      <button class="page-nav-btn" data-page="calendar" type="button">
+        <span>Calendar</span>
+        <span id="nav-calendar-badge" class="page-nav-badge">Schedule</span>
       </button>
       <button class="page-nav-btn" data-page="2025" type="button">
         <span>MSL 2025</span>
@@ -6909,6 +7286,157 @@
 
       <div id="ps-slide-host"></div>
     </section>
+
+    <!-- ================= TEAM CALENDAR & SCHEDULE VIEW ================= -->
+    <section id="calendar-view" class="calendar-view" aria-label="Team Calendar and Match Schedule">
+      <div class="card archive-hero">
+        <div class="archive-hero-left">
+          <div class="crest-wrap" style="width:56px;height:56px;">
+            <img src="benzofury-logo.png" alt="Benzofury FC Logo" class="club-logo-img" />
+          </div>
+          <div style="flex:1;min-width:0;">
+            <div class="archive-season-kicker">Matches &bull; Practices &bull; Club Events</div>
+            <h2 class="archive-season-title">Team Calendar &mdash; MSL 2027</h2>
+            <p style="font-size:12px;color:var(--text-muted);margin-top:4px;">Schedule matches, MSL 2027 fixtures, practice sessions, and meetings &mdash; synced live across web, Android &amp; iOS.</p>
+          </div>
+        </div>
+        <div class="archive-stats">
+          <div class="archive-stat is-loss"><div id="cal-stat-matches" class="archive-stat-val">0</div><div class="archive-stat-lbl">Matches</div></div>
+          <div class="archive-stat is-gd"><div id="cal-stat-practices" class="archive-stat-val">0</div><div class="archive-stat-lbl">Practices</div></div>
+          <div class="archive-stat is-draw"><div id="cal-stat-events" class="archive-stat-val">0</div><div class="archive-stat-lbl">Events</div></div>
+          <div class="archive-stat is-win"><div id="cal-stat-upcoming" class="archive-stat-val">0</div><div class="archive-stat-lbl">Upcoming</div></div>
+        </div>
+      </div>
+
+      <div class="card cal-toolbar-card">
+        <div class="cal-toolbar-row">
+          <div class="cal-month-nav">
+            <button id="cal-prev-btn" class="tool-btn" type="button" style="height:34px;padding:0 11px;">&larr;</button>
+            <div id="cal-month-title" class="cal-month-title">December 2026</div>
+            <button id="cal-next-btn" class="tool-btn" type="button" style="height:34px;padding:0 11px;">&rarr;</button>
+            <button id="cal-today-btn" class="tool-btn" type="button" style="height:34px;padding:0 11px;">Today</button>
+          </div>
+          <div class="cal-actions">
+            <button id="cal-add-btn" class="btn btn-primary" type="button" style="height:35px;padding:0 14px;white-space:nowrap;">+ Add Event</button>
+            <button id="cal-fx-sched-btn" class="tool-btn" type="button" style="height:35px;padding:0 12px;white-space:nowrap;">Schedule MSL Fixtures</button>
+            <button id="cal-copy-btn" class="tool-btn" type="button" style="height:35px;padding:0 11px;white-space:nowrap;">Copy WhatsApp</button>
+            <button id="cal-ics-btn" class="tool-btn" type="button" style="height:35px;padding:0 11px;white-space:nowrap;">Export .ics</button>
+          </div>
+        </div>
+
+        <div class="cal-toolbar-row">
+          <div id="cal-filters" class="pb-filters">
+            <button class="sp-chip is-active" data-cal-filter="ALL" type="button">All</button>
+            <button class="sp-chip" data-cal-filter="match" type="button">Matches</button>
+            <button class="sp-chip" data-cal-filter="practice" type="button">Practices</button>
+            <button class="sp-chip" data-cal-filter="event" type="button">Events</button>
+          </div>
+          <div class="cal-legend">
+            <span><i class="cal-dot type-match"></i>Match / Fixture</span>
+            <span><i class="cal-dot type-practice"></i>Practice Session</span>
+            <span><i class="cal-dot type-event"></i>Team Event</span>
+          </div>
+        </div>
+
+        <div class="cal-grid-wrap">
+          <div class="cal-weekdays">
+            <div class="cal-weekday">Sun</div>
+            <div class="cal-weekday">Mon</div>
+            <div class="cal-weekday">Tue</div>
+            <div class="cal-weekday">Wed</div>
+            <div class="cal-weekday">Thu</div>
+            <div class="cal-weekday">Fri</div>
+            <div class="cal-weekday">Sat</div>
+          </div>
+          <div id="cal-days-grid" class="cal-days-grid"></div>
+        </div>
+      </div>
+
+      <div class="cal-panels-grid">
+        <div class="card cal-panel-card">
+          <div class="pb-head">
+            <span id="cal-day-heading" class="pb-title">Selected Day</span>
+            <button id="cal-add-day-btn" class="tool-btn" type="button" style="height:28px;padding:0 10px;font-size:11px;">+ Add Here</button>
+          </div>
+          <div id="cal-day-list" class="cal-item-list"></div>
+        </div>
+
+        <div class="card cal-panel-card">
+          <div class="pb-head">
+            <span class="pb-title">Upcoming Schedule</span>
+            <span id="cal-upcoming-pill" class="pill-count">0 Items</span>
+          </div>
+          <div id="cal-upcoming-list" class="cal-item-list"></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Calendar Add / Edit Event Modal -->
+    <div id="cal-event-modal" class="cal-modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="cal-modal-title">
+      <form id="cal-event-form" class="cal-modal">
+        <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;">
+          <h3 id="cal-modal-title" style="font-size:16px;font-weight:900;color:#f8fafc;">Add Calendar Item</h3>
+          <button id="cal-modal-close" class="tool-btn" type="button" style="height:28px;padding:0 10px;">&times;</button>
+        </div>
+        <div class="cal-form-grid">
+          <label class="ps-field-label">
+            Type
+            <select id="cal-inp-type" class="profile-input">
+              <option value="match">Match / Friendly</option>
+              <option value="practice">Practice Session</option>
+              <option value="event">Team Event / Meeting</option>
+            </select>
+          </label>
+          <label class="ps-field-label">
+            Date
+            <input id="cal-inp-date" class="profile-input" type="date" required />
+          </label>
+        </div>
+        <label class="ps-field-label">
+          Title
+          <input id="cal-inp-title" class="profile-input" type="text" maxlength="90" placeholder="e.g. vs Jager FC, Shooting Drill, Team Meeting" required />
+        </label>
+        <div class="cal-form-grid">
+          <label class="ps-field-label">
+            Time (Optional)
+            <input id="cal-inp-time" class="profile-input" type="time" />
+          </label>
+          <label class="ps-field-label">
+            Venue / Ground (Optional)
+            <input id="cal-inp-venue" class="profile-input" type="text" maxlength="80" placeholder="e.g. Main Ground" />
+          </label>
+        </div>
+        <label class="ps-field-label">
+          Notes (Optional)
+          <textarea id="cal-inp-notes" class="ps-textarea" style="min-height:70px;" maxlength="600" placeholder="Kit color, reporting time, agenda..."></textarea>
+        </label>
+        <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;margin-top:4px;flex-wrap:wrap;">
+          <button id="cal-modal-delete" class="tool-btn ps-danger-btn" type="button" style="display:none;height:35px;padding:0 12px;">Delete</button>
+          <div style="display:flex;gap:8px;margin-left:auto;">
+            <button id="cal-modal-cancel" class="tool-btn" type="button" style="height:35px;padding:0 13px;">Cancel</button>
+            <button class="btn btn-primary" type="submit" style="height:35px;padding:0 16px;">Save</button>
+          </div>
+        </div>
+      </form>
+    </div>
+
+    <!-- Schedule Official MSL 2027 Fixtures Modal -->
+    <div id="cal-fx-modal" class="cal-modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="cal-fx-modal-title">
+      <div class="cal-modal is-wide">
+        <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;">
+          <div>
+            <h3 id="cal-fx-modal-title" style="font-size:16px;font-weight:900;color:#f8fafc;">Schedule MSL 2027 Group Fixtures</h3>
+            <p style="font-size:11.5px;color:var(--text-muted);margin-top:2px;">Set dates, kickoff times &amp; venues — every scheduled match appears automatically on the Calendar.</p>
+          </div>
+          <button id="cal-fx-modal-close" class="tool-btn" type="button" style="height:28px;padding:0 10px;">&times;</button>
+        </div>
+        <div id="cal-fx-sched-list" style="display:flex;flex-direction:column;gap:8px;"></div>
+        <div style="display:flex;justify-content:flex-end;gap:8px;margin-top:4px;">
+          <button id="cal-fx-modal-cancel" class="tool-btn" type="button" style="height:35px;padding:0 13px;">Close</button>
+          <button id="cal-fx-modal-save" class="btn btn-primary" type="button" style="height:35px;padding:0 16px;">Save Fixture Dates</button>
+        </div>
+      </div>
+    </div>
 
     <!-- ================= MSL 2025 / 2026 SEASON ARCHIVE VIEW ================= -->
     <section id="archive-view" class="archive-view" aria-label="MSL Season Archive">
@@ -8143,6 +8671,7 @@
         tournament2027: state.tournament2027 || null,
         attendance: state.attendance || null,
         matchday: state.matchday || null,
+        calendar: state.calendar || null,
       };
     }
 
@@ -8241,6 +8770,14 @@
       }
       if (parsed.matchday && typeof parsed.matchday === 'object') {
         state.matchday = { ...createDefaultMatchday(), ...parsed.matchday };
+      }
+      if (parsed.calendar && typeof parsed.calendar === 'object') {
+        state.calendar = {
+          events: Array.isArray(parsed.calendar.events) ? parsed.calendar.events : [],
+          fixtureSchedule: (parsed.calendar.fixtureSchedule && typeof parsed.calendar.fixtureSchedule === 'object')
+            ? parsed.calendar.fixtureSchedule
+            : {},
+        };
       }
       return applyPlayerNameSync();
     }
@@ -8820,6 +9357,7 @@
       if (typeof syncHalfPitchView === 'function') syncHalfPitchView();
       if (typeof renderFixtures2027 === 'function') renderFixtures2027();
       if (typeof renderAttendance === 'function') renderAttendance();
+      if (typeof renderCalendar === 'function') renderCalendar();
       resizeCanvas();
     }
 
@@ -11192,12 +11730,13 @@
     }
 
     function switchPage(page, skipSave = false) {
-      activePage = (page === '2025' || page === '2026' || page === 'fixtures' || page === 'attendance' || page === 'practice') ? page : 'studio';
+      activePage = (page === '2025' || page === '2026' || page === 'fixtures' || page === 'attendance' || page === 'practice' || page === 'calendar') ? page : 'studio';
       if (!skipSave) saveUiView({ page: activePage, scrollY: 0 });
       document.body.classList.toggle('page-archive', activePage === '2025' || activePage === '2026');
       document.body.classList.toggle('page-fixtures', activePage === 'fixtures');
       document.body.classList.toggle('page-attendance', activePage === 'attendance');
       document.body.classList.toggle('page-practice', activePage === 'practice');
+      document.body.classList.toggle('page-calendar', activePage === 'calendar');
       document.querySelectorAll('.page-nav-btn').forEach((btn) => {
         btn.classList.toggle('is-active', btn.dataset.page === activePage);
       });
@@ -11219,6 +11758,10 @@
         document.getElementById('header-category').textContent = 'Training Deck';
         document.getElementById('header-formation').textContent = 'Practice Sessions';
         if (typeof renderPracticeSessions === 'function') renderPracticeSessions();
+      } else if (activePage === 'calendar') {
+        document.getElementById('header-category').textContent = 'Team Schedule';
+        document.getElementById('header-formation').textContent = 'Calendar';
+        if (typeof renderCalendar === 'function') renderCalendar();
       } else {
         document.getElementById('header-category').textContent = 'Club Archive';
         document.getElementById('header-formation').textContent = `MSL ${activePage}`;
@@ -14575,6 +15118,7 @@
       bindFixtures2027();
       bindAttendance();
       bindPracticeSessions();
+      bindCalendar();
       let scrollSaveTimer = null;
       window.addEventListener('scroll', () => {
         clearTimeout(scrollSaveTimer);
@@ -14775,6 +15319,7 @@
       if (elP) elP.textContent = String(totalPhotos);
       if (elCount) elCount.textContent = `${slidesCount} Saved`;
       if (navBadge) navBadge.textContent = `${slidesCount} Slide${slidesCount === 1 ? '' : 's'}`;
+      if (activePage === 'calendar' && typeof renderCalendar === 'function') renderCalendar();
     }
 
     async function fetchPracticeSessions({ preserveDraft = false } = {}) {
@@ -15621,6 +16166,616 @@
         psState.search = e.target.value || '';
         renderPracticeSlideStrip();
       });
+    }
+
+    // ================= TEAM CALENDAR & SCHEDULE (MATCHES + PRACTICES + EVENTS) =================
+    const calUi = {
+      year: new Date().getFullYear(),
+      month: new Date().getMonth(), // 0-11
+      selectedDate: '',
+      filter: 'ALL',
+      editingEventId: null,
+    };
+
+    function calTodayIso() {
+      const d = new Date();
+      return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+    }
+
+    function ensureCalendarState() {
+      if (!state.calendar || typeof state.calendar !== 'object') {
+        state.calendar = { events: [], fixtureSchedule: {} };
+      }
+      if (!Array.isArray(state.calendar.events)) state.calendar.events = [];
+      if (!state.calendar.fixtureSchedule || typeof state.calendar.fixtureSchedule !== 'object') {
+        state.calendar.fixtureSchedule = {};
+      }
+      return state.calendar;
+    }
+
+    function calFormatTime12(hhmm) {
+      if (!hhmm || !/^\d{2}:\d{2}$/.test(hhmm)) return '';
+      const [h, m] = hhmm.split(':').map(Number);
+      const ampm = h >= 12 ? 'PM' : 'AM';
+      const hr = h % 12 === 0 ? 12 : h % 12;
+      return `${hr}:${String(m).padStart(2, '0')} ${ampm}`;
+    }
+
+    function calFormatPrettyDate(isoDate) {
+      if (!isoDate) return '';
+      const parts = isoDate.split('-').map(Number);
+      if (parts.length !== 3) return isoDate;
+      const d = new Date(parts[0], parts[1] - 1, parts[2]);
+      if (isNaN(d.getTime())) return isoDate;
+      return d.toLocaleDateString('en-IN', { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' });
+    }
+
+    function calDaysFromToday(isoDate) {
+      if (!isoDate) return null;
+      const [y, m, day] = isoDate.split('-').map(Number);
+      const target = new Date(y, m - 1, day);
+      const now = new Date();
+      const today = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+      return Math.round((target - today) / 86400000);
+    }
+
+    function calCountdownInfo(isoDate) {
+      const diff = calDaysFromToday(isoDate);
+      if (diff === null) return null;
+      if (diff === 0) return { label: 'Today', isPast: false };
+      if (diff === 1) return { label: 'Tomorrow', isPast: false };
+      if (diff > 1) return { label: `In ${diff}d`, isPast: false };
+      if (diff === -1) return { label: 'Yesterday', isPast: true };
+      return { label: `${Math.abs(diff)}d ago`, isPast: true };
+    }
+
+    function getAllCalendarItems() {
+      const cal = ensureCalendarState();
+      const items = [];
+
+      // 1. Custom Matches, Practices & Team Events
+      cal.events.forEach((ev) => {
+        if (!ev || !ev.date) return;
+        const type = (ev.type === 'match' || ev.type === 'practice' || ev.type === 'event') ? ev.type : 'event';
+        items.push({
+          id: ev.id,
+          source: 'custom',
+          type,
+          title: ev.title || 'Untitled Event',
+          date: ev.date,
+          time: ev.time || '',
+          venue: ev.venue || '',
+          notes: ev.notes || '',
+        });
+      });
+
+      // 2. Scheduled official MSL 2027 Group Fixtures
+      const scores = (state.tournament2027 && state.tournament2027.scores) || {};
+      (typeof MSL_2027_FIXTURES !== 'undefined' ? MSL_2027_FIXTURES : []).forEach((fx) => {
+        const sch = cal.fixtureSchedule[String(fx.id)];
+        if (!sch || !sch.date) return;
+        const sc = scores[String(fx.id)];
+        const hasScore = sc && sc.s1 !== '' && sc.s2 !== '' && sc.s1 != null && sc.s2 != null;
+        const scoreSuffix = hasScore ? ` (${sc.s1}-${sc.s2})` : '';
+        items.push({
+          id: `fx-${fx.id}`,
+          source: 'fixture',
+          fixtureId: fx.id,
+          type: 'match',
+          title: `${fx.t1} vs ${fx.t2}${scoreSuffix}`,
+          date: sch.date,
+          time: sch.time || '',
+          venue: sch.venue || '',
+          notes: `MSL 2027 Group ${fx.group}${fx.isBenzo ? ' \u2022 Benzofury FC Match' : ''}`,
+        });
+      });
+
+      // 3. Saved Practice Session slides (auto-synced by sessionDate!)
+      (typeof psState !== 'undefined' && Array.isArray(psState.sessions) ? psState.sessions : []).forEach((s) => {
+        if (!s || !s.sessionDate) return;
+        const nCnt = Array.isArray(s.playerNotes) ? s.playerNotes.length : 0;
+        const pCnt = Array.isArray(s.photos) ? s.photos.length : 0;
+        items.push({
+          id: `ps-${s.id}`,
+          source: 'practice_slide',
+          slideId: s.id,
+          type: 'practice',
+          title: s.title || 'Practice Session',
+          date: s.sessionDate,
+          time: '',
+          venue: s.focus || '',
+          notes: `${nCnt} player note${nCnt === 1 ? '' : 's'} \u2022 ${pCnt} photo${pCnt === 1 ? '' : 's'}${s.generalNotes ? '\n' + s.generalNotes.slice(0, 120) : ''}`,
+        });
+      });
+
+      items.sort((a, b) => a.date.localeCompare(b.date) || (a.time || '99:99').localeCompare(b.time || '99:99') || a.title.localeCompare(b.title));
+      return items;
+    }
+
+    function openCalEventModal(opts = {}) {
+      const modal = document.getElementById('cal-event-modal');
+      if (!modal) return;
+      const isEdit = Boolean(opts.event);
+      calUi.editingEventId = isEdit ? opts.event.id : null;
+      document.getElementById('cal-modal-title').textContent = isEdit ? 'Edit Calendar Item' : 'Add Calendar Item';
+      document.getElementById('cal-inp-type').value = isEdit ? (opts.event.type || 'match') : (opts.type || 'match');
+      document.getElementById('cal-inp-date').value = isEdit ? opts.event.date : (opts.date || calUi.selectedDate || calTodayIso());
+      document.getElementById('cal-inp-title').value = isEdit ? (opts.event.title || '') : '';
+      document.getElementById('cal-inp-time').value = isEdit ? (opts.event.time || '') : '';
+      document.getElementById('cal-inp-venue').value = isEdit ? (opts.event.venue || '') : '';
+      document.getElementById('cal-inp-notes').value = isEdit ? (opts.event.notes || '') : '';
+      const delBtn = document.getElementById('cal-modal-delete');
+      if (delBtn) delBtn.style.display = isEdit ? 'inline-flex' : 'none';
+      modal.classList.add('is-open');
+      setTimeout(() => document.getElementById('cal-inp-title')?.focus(), 40);
+    }
+
+    function closeCalEventModal() {
+      document.getElementById('cal-event-modal')?.classList.remove('is-open');
+      calUi.editingEventId = null;
+    }
+
+    function openCalFixturesModal() {
+      const modal = document.getElementById('cal-fx-modal');
+      const list = document.getElementById('cal-fx-sched-list');
+      if (!modal || !list) return;
+      const cal = ensureCalendarState();
+      list.innerHTML = '';
+      (typeof MSL_2027_FIXTURES !== 'undefined' ? MSL_2027_FIXTURES : []).forEach((fx) => {
+        const sch = cal.fixtureSchedule[String(fx.id)] || {};
+        const row = document.createElement('div');
+        row.className = `cal-fx-sched-row${fx.isBenzo ? ' is-benzo' : ''}`;
+        row.dataset.fxId = String(fx.id);
+
+        const nameDiv = document.createElement('div');
+        nameDiv.className = 'cal-fx-name';
+        nameDiv.style.cssText = 'font-size:12px;font-weight:800;color:#f8fafc;';
+        nameDiv.textContent = `Grp ${fx.group}: ${fx.t1} vs ${fx.t2}`;
+
+        const dInp = document.createElement('input');
+        dInp.type = 'date';
+        dInp.className = 'profile-input cal-fx-date';
+        dInp.style.height = '32px';
+        dInp.value = sch.date || '';
+
+        const tInp = document.createElement('input');
+        tInp.type = 'time';
+        tInp.className = 'profile-input cal-fx-time';
+        tInp.style.height = '32px';
+        tInp.value = sch.time || '';
+
+        const vInp = document.createElement('input');
+        vInp.type = 'text';
+        vInp.className = 'profile-input cal-fx-venue';
+        vInp.style.height = '32px';
+        vInp.placeholder = 'Venue...';
+        vInp.value = sch.venue || '';
+
+        row.appendChild(nameDiv);
+        row.appendChild(dInp);
+        row.appendChild(tInp);
+        row.appendChild(vInp);
+        list.appendChild(row);
+      });
+      modal.classList.add('is-open');
+    }
+
+    function buildCalItemCard(item) {
+      const card = document.createElement('div');
+      card.className = `cal-item-card type-${item.type}`;
+
+      const top = document.createElement('div');
+      top.className = 'cal-item-top';
+      const badge = document.createElement('span');
+      badge.className = `cal-type-badge type-${item.type}`;
+      badge.textContent = item.source === 'fixture'
+        ? 'MSL Fixture'
+        : item.source === 'practice_slide'
+        ? 'Practice Slide'
+        : item.type === 'match'
+        ? 'Match'
+        : item.type === 'practice'
+        ? 'Practice'
+        : 'Event';
+      top.appendChild(badge);
+
+      const cd = calCountdownInfo(item.date);
+      if (cd) {
+        const cdEl = document.createElement('span');
+        cdEl.className = `cal-countdown${cd.isPast ? ' is-past' : ''}`;
+        cdEl.textContent = cd.label;
+        top.appendChild(cdEl);
+      }
+
+      const title = document.createElement('div');
+      title.className = 'cal-item-title';
+      title.textContent = item.title;
+
+      const meta = document.createElement('div');
+      meta.className = 'cal-item-meta';
+      const bits = [calFormatPrettyDate(item.date)];
+      if (item.time) bits.push(calFormatTime12(item.time));
+      if (item.venue) bits.push(item.venue);
+      meta.textContent = bits.join(' \u2022 ');
+
+      card.appendChild(top);
+      card.appendChild(title);
+      card.appendChild(meta);
+
+      if (item.notes) {
+        const notes = document.createElement('div');
+        notes.className = 'cal-item-notes';
+        notes.textContent = item.notes;
+        card.appendChild(notes);
+      }
+
+      const actions = document.createElement('div');
+      actions.className = 'cal-item-actions';
+
+      if (item.source === 'custom') {
+        const editBtn = document.createElement('button');
+        editBtn.type = 'button';
+        editBtn.className = 'tool-btn';
+        editBtn.style.cssText = 'height:26px;padding:0 9px;font-size:11px;';
+        editBtn.textContent = 'Edit';
+        editBtn.addEventListener('click', () => {
+          const orig = ensureCalendarState().events.find((e) => e.id === item.id);
+          if (orig) openCalEventModal({ event: orig });
+        });
+        const delBtn = document.createElement('button');
+        delBtn.type = 'button';
+        delBtn.className = 'tool-btn ps-danger-btn';
+        delBtn.style.cssText = 'height:26px;padding:0 9px;font-size:11px;';
+        delBtn.textContent = 'Delete';
+        delBtn.addEventListener('click', () => {
+          if (!window.confirm(`Delete "${item.title}" from the calendar?`)) return;
+          const cal = ensureCalendarState();
+          cal.events = cal.events.filter((e) => e.id !== item.id);
+          renderCalendar();
+          saveToStorage(false, `Deleted calendar event: ${item.title}`);
+          showToast('Removed from calendar');
+        });
+        actions.appendChild(editBtn);
+        actions.appendChild(delBtn);
+      } else if (item.source === 'fixture') {
+        const fxBtn = document.createElement('button');
+        fxBtn.type = 'button';
+        fxBtn.className = 'tool-btn';
+        fxBtn.style.cssText = 'height:26px;padding:0 9px;font-size:11px;';
+        fxBtn.textContent = 'Open Fixtures';
+        fxBtn.addEventListener('click', () => switchPage('fixtures'));
+        const dateBtn = document.createElement('button');
+        dateBtn.type = 'button';
+        dateBtn.className = 'tool-btn';
+        dateBtn.style.cssText = 'height:26px;padding:0 9px;font-size:11px;';
+        dateBtn.textContent = 'Edit Date';
+        dateBtn.addEventListener('click', openCalFixturesModal);
+        actions.appendChild(fxBtn);
+        actions.appendChild(dateBtn);
+      } else if (item.source === 'practice_slide') {
+        const openBtn = document.createElement('button');
+        openBtn.type = 'button';
+        openBtn.className = 'tool-btn';
+        openBtn.style.cssText = 'height:26px;padding:0 9px;font-size:11px;';
+        openBtn.textContent = 'Open Slide';
+        openBtn.addEventListener('click', () => {
+          switchPage('practice');
+          if (typeof openPracticeSlideById === 'function') openPracticeSlideById(item.slideId);
+        });
+        actions.appendChild(openBtn);
+      }
+
+      if (actions.children.length > 0) card.appendChild(actions);
+      return card;
+    }
+
+    function renderCalendar() {
+      if (!calUi.selectedDate) calUi.selectedDate = calTodayIso();
+      const allItems = getAllCalendarItems();
+      const filtered = calUi.filter === 'ALL' ? allItems : allItems.filter((it) => it.type === calUi.filter);
+
+      const todayIso = calTodayIso();
+      const upcomingAll = allItems.filter((it) => it.date >= todayIso);
+      const matchCnt = allItems.filter((it) => it.type === 'match').length;
+      const pracCnt = allItems.filter((it) => it.type === 'practice').length;
+      const evCnt = allItems.filter((it) => it.type === 'event').length;
+
+      const sM = document.getElementById('cal-stat-matches');
+      const sP = document.getElementById('cal-stat-practices');
+      const sE = document.getElementById('cal-stat-events');
+      const sU = document.getElementById('cal-stat-upcoming');
+      const navBadge = document.getElementById('nav-calendar-badge');
+      if (sM) sM.textContent = String(matchCnt);
+      if (sP) sP.textContent = String(pracCnt);
+      if (sE) sE.textContent = String(evCnt);
+      if (sU) sU.textContent = String(upcomingAll.length);
+      if (navBadge) navBadge.textContent = upcomingAll.length > 0 ? `${upcomingAll.length} Next` : 'Schedule';
+
+      // Month label
+      const monthTitle = document.getElementById('cal-month-title');
+      if (monthTitle) {
+        const md = new Date(calUi.year, calUi.month, 1);
+        monthTitle.textContent = md.toLocaleDateString('en-IN', { month: 'long', year: 'numeric' });
+      }
+
+      // Group filtered items by YYYY-MM-DD
+      const byDate = {};
+      filtered.forEach((it) => {
+        if (!byDate[it.date]) byDate[it.date] = [];
+        byDate[it.date].push(it);
+      });
+
+      const grid = document.getElementById('cal-days-grid');
+      if (grid) {
+        grid.innerHTML = '';
+        const firstDay = new Date(calUi.year, calUi.month, 1);
+        const startOffset = firstDay.getDay(); // 0=Sun
+        const startDate = new Date(calUi.year, calUi.month, 1 - startOffset);
+
+        for (let i = 0; i < 42; i++) {
+          const d = new Date(startDate.getFullYear(), startDate.getMonth(), startDate.getDate() + i);
+          const iso = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+          const isOther = d.getMonth() !== calUi.month;
+          const isToday = iso === todayIso;
+          const isSelected = iso === calUi.selectedDate;
+          const dayItems = byDate[iso] || [];
+
+          const cell = document.createElement('button');
+          cell.type = 'button';
+          cell.className = `cal-day-cell${isOther ? ' is-other-month' : ''}${isToday ? ' is-today' : ''}${isSelected ? ' is-selected' : ''}`;
+
+          const numRow = document.createElement('div');
+          numRow.className = 'cal-day-num-row';
+          const num = document.createElement('span');
+          num.className = 'cal-day-num';
+          num.textContent = String(d.getDate());
+          numRow.appendChild(num);
+          cell.appendChild(numRow);
+
+          if (dayItems.length > 0) {
+            const pills = document.createElement('div');
+            pills.className = 'cal-day-pills';
+            dayItems.slice(0, 3).forEach((it) => {
+              const p = document.createElement('div');
+              p.className = `cal-pill type-${it.type}`;
+              p.textContent = it.time ? `${it.time} ${it.title}` : it.title;
+              pills.appendChild(p);
+            });
+            if (dayItems.length > 3) {
+              const more = document.createElement('div');
+              more.className = 'cal-more-lbl';
+              more.textContent = `+${dayItems.length - 3} more`;
+              pills.appendChild(more);
+            }
+            cell.appendChild(pills);
+
+            const dots = document.createElement('div');
+            dots.className = 'cal-dots-row';
+            dayItems.slice(0, 5).forEach((it) => {
+              const dot = document.createElement('i');
+              dot.className = `cal-dot type-${it.type}`;
+              dots.appendChild(dot);
+            });
+            cell.appendChild(dots);
+          }
+
+          cell.addEventListener('click', () => {
+            calUi.selectedDate = iso;
+            if (isOther) {
+              calUi.year = d.getFullYear();
+              calUi.month = d.getMonth();
+            }
+            renderCalendar();
+          });
+          grid.appendChild(cell);
+        }
+      }
+
+      // Selected day panel
+      const dayHeading = document.getElementById('cal-day-heading');
+      if (dayHeading) dayHeading.textContent = calFormatPrettyDate(calUi.selectedDate);
+      const dayList = document.getElementById('cal-day-list');
+      if (dayList) {
+        dayList.innerHTML = '';
+        const selectedItems = byDate[calUi.selectedDate] || [];
+        if (selectedItems.length === 0) {
+          const empty = document.createElement('div');
+          empty.className = 'ps-note-read is-empty';
+          empty.style.padding = '8px 2px';
+          empty.textContent = 'Nothing scheduled on this day yet. Click "+ Add Here" to add a match, practice, or event.';
+          dayList.appendChild(empty);
+        } else {
+          selectedItems.forEach((it) => dayList.appendChild(buildCalItemCard(it)));
+        }
+      }
+
+      // Upcoming agenda panel
+      const upFiltered = filtered.filter((it) => it.date >= todayIso).slice(0, 15);
+      const upPill = document.getElementById('cal-upcoming-pill');
+      if (upPill) upPill.textContent = `${upFiltered.length} Item${upFiltered.length === 1 ? '' : 's'}`;
+      const upList = document.getElementById('cal-upcoming-list');
+      if (upList) {
+        upList.innerHTML = '';
+        if (upFiltered.length === 0) {
+          const empty = document.createElement('div');
+          empty.className = 'ps-note-read is-empty';
+          empty.style.padding = '8px 2px';
+          empty.textContent = 'No upcoming items yet — add a match, practice session, or schedule MSL 2027 fixtures above!';
+          upList.appendChild(empty);
+        } else {
+          upFiltered.forEach((it) => upList.appendChild(buildCalItemCard(it)));
+        }
+      }
+    }
+
+    function exportCalendarIcs() {
+      const items = getAllCalendarItems();
+      if (items.length === 0) {
+        showToast('Add at least one match or event before exporting.');
+        return;
+      }
+      const esc = (s) => String(s || '').replace(/\\/g, '\\\\').replace(/\n/g, '\\n').replace(/,/g, '\\,').replace(/;/g, '\\;');
+      const lines = [
+        'BEGIN:VCALENDAR',
+        'VERSION:2.0',
+        'PRODID:-//Benzofury FC//MSL 2027 Tactical Studio//EN',
+        'CALSCALE:GREGORIAN',
+        'X-WR-CALNAME:Benzofury FC Schedule',
+      ];
+      items.forEach((it) => {
+        const ymd = it.date.replace(/-/g, '');
+        lines.push('BEGIN:VEVENT');
+        lines.push(`UID:${it.id}@benzofuryfc`);
+        if (it.time && /^\d{2}:\d{2}$/.test(it.time)) {
+          const hm = it.time.replace(':', '');
+          const endHr = String((Number(it.time.slice(0, 2)) + 1) % 24).padStart(2, '0');
+          lines.push(`DTSTART:${ymd}T${hm}00`);
+          lines.push(`DTEND:${ymd}T${endHr}${it.time.slice(3, 5)}00`);
+        } else {
+          lines.push(`DTSTART;VALUE=DATE:${ymd}`);
+        }
+        lines.push(`SUMMARY:${esc(it.title)}`);
+        if (it.venue) lines.push(`LOCATION:${esc(it.venue)}`);
+        if (it.notes) lines.push(`DESCRIPTION:${esc(it.notes)}`);
+        lines.push('END:VEVENT');
+      });
+      lines.push('END:VCALENDAR');
+      const blob = new Blob([lines.join('\r\n')], { type: 'text/calendar;charset=utf-8;' });
+      const a = document.createElement('a');
+      a.href = URL.createObjectURL(blob);
+      a.download = 'benzofury-schedule-2027.ics';
+      a.click();
+      showToast('Exported .ics calendar file!');
+    }
+
+    function bindCalendar() {
+      calUi.selectedDate = calTodayIso();
+      document.getElementById('cal-prev-btn')?.addEventListener('click', () => {
+        calUi.month--;
+        if (calUi.month < 0) { calUi.month = 11; calUi.year--; }
+        renderCalendar();
+      });
+      document.getElementById('cal-next-btn')?.addEventListener('click', () => {
+        calUi.month++;
+        if (calUi.month > 11) { calUi.month = 0; calUi.year++; }
+        renderCalendar();
+      });
+      document.getElementById('cal-today-btn')?.addEventListener('click', () => {
+        const now = new Date();
+        calUi.year = now.getFullYear();
+        calUi.month = now.getMonth();
+        calUi.selectedDate = calTodayIso();
+        renderCalendar();
+      });
+      document.getElementById('cal-add-btn')?.addEventListener('click', () => openCalEventModal({ date: calUi.selectedDate }));
+      document.getElementById('cal-add-day-btn')?.addEventListener('click', () => openCalEventModal({ date: calUi.selectedDate }));
+      document.getElementById('cal-fx-sched-btn')?.addEventListener('click', openCalFixturesModal);
+      document.getElementById('cal-ics-btn')?.addEventListener('click', exportCalendarIcs);
+
+      document.getElementById('cal-copy-btn')?.addEventListener('click', async () => {
+        const todayIso = calTodayIso();
+        const upcoming = getAllCalendarItems().filter((it) => it.date >= todayIso);
+        if (upcoming.length === 0) {
+          showToast('No upcoming events to copy.');
+          return;
+        }
+        const tag = (t) => t === 'match' ? '\u26BD' : t === 'practice' ? '\uD83D\uDCCB' : '\uD83D\uDCC5';
+        const lines = ['BENZOFURY FC — UPCOMING SCHEDULE'];
+        upcoming.forEach((it) => {
+          const bits = [calFormatPrettyDate(it.date)];
+          if (it.time) bits.push(calFormatTime12(it.time));
+          if (it.venue) bits.push(it.venue);
+          lines.push(`${tag(it.type)} ${it.title} — ${bits.join(', ')}`);
+        });
+        try {
+          await navigator.clipboard.writeText(lines.join('\n'));
+          showToast('Schedule copied for WhatsApp!');
+        } catch (e) {
+          showToast('Could not copy automatically.');
+        }
+      });
+
+      document.querySelectorAll('#cal-filters .sp-chip').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          calUi.filter = btn.dataset.calFilter || 'ALL';
+          document.querySelectorAll('#cal-filters .sp-chip').forEach((b) => b.classList.toggle('is-active', b === btn));
+          renderCalendar();
+        });
+      });
+
+      // Event Modal bindings
+      document.getElementById('cal-modal-close')?.addEventListener('click', closeCalEventModal);
+      document.getElementById('cal-modal-cancel')?.addEventListener('click', closeCalEventModal);
+      document.getElementById('cal-event-modal')?.addEventListener('click', (e) => {
+        if (e.target.id === 'cal-event-modal') closeCalEventModal();
+      });
+      document.getElementById('cal-modal-delete')?.addEventListener('click', () => {
+        if (!calUi.editingEventId) return;
+        const cal = ensureCalendarState();
+        const found = cal.events.find((e) => e.id === calUi.editingEventId);
+        if (!found) return;
+        if (!window.confirm(`Delete "${found.title}"?`)) return;
+        cal.events = cal.events.filter((e) => e.id !== calUi.editingEventId);
+        closeCalEventModal();
+        renderCalendar();
+        saveToStorage(false, `Deleted calendar event: ${found.title}`);
+        showToast('Removed from calendar');
+      });
+      document.getElementById('cal-event-form')?.addEventListener('submit', (e) => {
+        e.preventDefault();
+        const type = document.getElementById('cal-inp-type').value;
+        const date = document.getElementById('cal-inp-date').value;
+        const title = document.getElementById('cal-inp-title').value.trim();
+        const time = document.getElementById('cal-inp-time').value;
+        const venue = document.getElementById('cal-inp-venue').value.trim();
+        const notes = document.getElementById('cal-inp-notes').value.trim();
+        if (!date || !title) return;
+        const cal = ensureCalendarState();
+        if (calUi.editingEventId) {
+          const ev = cal.events.find((x) => x.id === calUi.editingEventId);
+          if (ev) Object.assign(ev, { type, date, title, time, venue, notes });
+          showToast(`Updated "${title}"`);
+        } else {
+          cal.events.push({ id: `cal-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`, type, date, title, time, venue, notes });
+          showToast(`Added "${title}" to Calendar`);
+        }
+        calUi.selectedDate = date;
+        const [y, m] = date.split('-').map(Number);
+        if (y && m) { calUi.year = y; calUi.month = m - 1; }
+        closeCalEventModal();
+        renderCalendar();
+        saveToStorage(false, `Updated calendar: ${title}`);
+      });
+
+      // Fixture Scheduler Modal bindings
+      const closeFx = () => document.getElementById('cal-fx-modal')?.classList.remove('is-open');
+      document.getElementById('cal-fx-modal-close')?.addEventListener('click', closeFx);
+      document.getElementById('cal-fx-modal-cancel')?.addEventListener('click', closeFx);
+      document.getElementById('cal-fx-modal')?.addEventListener('click', (e) => {
+        if (e.target.id === 'cal-fx-modal') closeFx();
+      });
+      document.getElementById('cal-fx-modal-save')?.addEventListener('click', () => {
+        const cal = ensureCalendarState();
+        let count = 0;
+        document.querySelectorAll('#cal-fx-sched-list .cal-fx-sched-row').forEach((row) => {
+          const fxId = row.dataset.fxId;
+          const date = row.querySelector('.cal-fx-date')?.value || '';
+          const time = row.querySelector('.cal-fx-time')?.value || '';
+          const venue = row.querySelector('.cal-fx-venue')?.value.trim() || '';
+          if (date) {
+            cal.fixtureSchedule[fxId] = { date, time, venue };
+            count++;
+          } else {
+            delete cal.fixtureSchedule[fxId];
+          }
+        });
+        closeFx();
+        renderCalendar();
+        saveToStorage(false, `Updated MSL 2027 fixture dates (${count} scheduled)`);
+        showToast(`Saved fixture dates (${count} scheduled)`);
+      });
+
+      renderCalendar();
     }
   </script>
 </body>
