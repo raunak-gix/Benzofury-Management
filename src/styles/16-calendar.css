@@ -383,7 +383,7 @@
       user-select: auto;
     }
 
-    /* WhatsApp Remind Squad Modal */
+    /* WhatsApp Group Reminder Modal */
     .wa-remind-trigger {
       border-color: rgba(34, 197, 94, 0.45) !important;
       color: #86efac !important;
@@ -401,109 +401,34 @@
       cursor: pointer;
     }
     .wa-green-btn:hover { filter: brightness(1.08); }
-    .cal-remind-controls {
+    .cal-remind-toggles {
       display: flex;
-      align-items: flex-end;
-      gap: 8px;
+      gap: 14px;
       flex-wrap: wrap;
-    }
-    .cal-remind-bar {
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-      gap: 8px;
-      flex-wrap: wrap;
-    }
-    .cal-remind-list {
-      display: flex;
-      flex-direction: column;
-      gap: 7px;
-      max-height: 330px;
-      overflow-y: auto;
-      padding-right: 2px;
-    }
-    .cal-remind-row {
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-      gap: 10px;
       padding: 8px 10px;
       border-radius: 10px;
-      background: rgba(15, 25, 42, 0.72);
+      background: rgba(15, 25, 42, 0.65);
       border: 1px solid rgba(148, 163, 184, 0.16);
+    }
+    .cal-remind-check {
+      display: inline-flex;
+      align-items: center;
+      gap: 7px;
+      font-size: 12px;
+      font-weight: 600;
+      color: #e2e8f0;
+      cursor: pointer;
+    }
+    .cal-remind-check input[type="checkbox"] {
+      width: 15px;
+      height: 15px;
+      accent-color: #22c55e;
+      cursor: pointer;
+    }
+    .cal-remind-grp-actions {
+      display: flex;
+      gap: 8px;
       flex-wrap: wrap;
-    }
-    .cal-remind-row.is-sent {
-      border-color: rgba(34, 197, 94, 0.45);
-      background: rgba(22, 163, 74, 0.12);
-    }
-    .cal-remind-row.is-unavailable {
-      opacity: 0.62;
-    }
-    .cal-remind-player {
-      display: flex;
       align-items: center;
-      gap: 9px;
-      min-width: 0;
-      flex: 1 1 170px;
-    }
-    .cal-remind-avatar {
-      width: 32px;
-      height: 32px;
-      border-radius: 999px;
-      object-fit: cover;
-      border: 1px solid rgba(56, 189, 248, 0.35);
-      flex-shrink: 0;
-      background: #0b1626;
-    }
-    .cal-remind-name {
-      font-size: 12.5px;
-      font-weight: 800;
-      color: #f8fafc;
-      white-space: nowrap;
-      overflow: hidden;
-      text-overflow: ellipsis;
-    }
-    .cal-remind-meta {
-      font-size: 10.5px;
-      color: var(--text-muted);
-      display: flex;
-      align-items: center;
-      gap: 6px;
-      flex-wrap: wrap;
-    }
-    .cal-remind-avail {
-      font-size: 9px;
-      font-weight: 900;
-      padding: 1px 5px;
-      border-radius: 999px;
-      letter-spacing: 0.04em;
-    }
-    .cal-remind-avail.is-fit { background: rgba(16, 212, 142, 0.18); color: #6ee7b7; }
-    .cal-remind-avail.is-doubtful { background: rgba(245, 158, 11, 0.2); color: #fde68a; }
-    .cal-remind-avail.is-injured { background: rgba(244, 63, 94, 0.2); color: #fecdd3; }
-    .cal-remind-phone-form {
-      display: flex;
-      align-items: center;
-      gap: 5px;
-      flex: 0 1 195px;
-    }
-    .cal-remind-phone-inp {
-      height: 29px;
-      font-size: 11.5px;
-      padding: 0 8px;
-      width: 124px;
-    }
-    .cal-remind-actions {
-      display: flex;
-      align-items: center;
-      gap: 6px;
-      flex-shrink: 0;
-    }
-    @media (max-width: 520px) {
-      .cal-remind-row { padding: 8px; gap: 7px; }
-      .cal-remind-phone-form { flex: 1 1 100%; }
-      .cal-remind-phone-inp { flex: 1; width: auto; }
-      .cal-remind-actions { margin-left: auto; }
     }
 

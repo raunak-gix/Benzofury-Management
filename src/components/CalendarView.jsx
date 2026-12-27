@@ -33,7 +33,7 @@ export default function CalendarView() {
                 <div className="cal-actions">
                   <button id="cal-add-btn" className="btn btn-primary" type="button" style={{ height: '35px', padding: '0 14px', whiteSpace: 'nowrap' }}>+ Add Event</button>
                   <button id="cal-fx-sched-btn" className="tool-btn" type="button" style={{ height: '35px', padding: '0 12px', whiteSpace: 'nowrap' }}>Schedule MSL Fixtures</button>
-                  <button id="cal-remind-next-btn" className="tool-btn wa-remind-trigger" type="button" style={{ height: '35px', padding: '0 12px', whiteSpace: 'nowrap' }}>Remind Squad</button>
+                  <button id="cal-remind-next-btn" className="tool-btn wa-remind-trigger" type="button" style={{ height: '35px', padding: '0 12px', whiteSpace: 'nowrap' }}>Send to Group</button>
                   <button id="cal-copy-btn" className="tool-btn" type="button" style={{ height: '35px', padding: '0 11px', whiteSpace: 'nowrap' }}>Copy WhatsApp</button>
                   <button id="cal-ics-btn" className="tool-btn" type="button" style={{ height: '35px', padding: '0 11px', whiteSpace: 'nowrap' }}>Export .ics</button>
                 </div>
@@ -153,20 +153,20 @@ export default function CalendarView() {
             </div>
           </div>
 
-          {/* WhatsApp Remind Squad Modal */}
+          {/* WhatsApp Group Reminder Modal */}
           <div id="cal-remind-modal" className="cal-modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="cal-remind-title">
-            <div className="cal-modal is-wide">
+            <div className="cal-modal">
               <div style={{ display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between', gap: '10px' }}>
                 <div>
-                  <h3 id="cal-remind-title" style={{ fontSize: '16px', fontWeight: '900', color: '#f8fafc' }}>Remind Squad on WhatsApp</h3>
-                  <p id="cal-remind-sub" style={{ fontSize: '11.5px', color: 'var(--text-muted)', marginTop: '2px' }}>Tap WhatsApp beside each player to open a pre-filled chat (free, no API setup).</p>
+                  <h3 id="cal-remind-title" style={{ fontSize: '16px', fontWeight: '900', color: '#f8fafc' }}>Send to WhatsApp Group</h3>
+                  <p id="cal-remind-sub" style={{ fontSize: '11.5px', color: 'var(--text-muted)', marginTop: '2px' }}>Share the match or practice reminder straight to your team WhatsApp group.</p>
                 </div>
                 <button id="cal-remind-close" className="tool-btn" type="button" style={{ height: '28px', padding: '0 10px' }}>&times;</button>
               </div>
 
-              <div className="cal-remind-controls">
-                <label className="ps-field-label" style={{ flex: '1', minWidth: '170px' }}>
-                  Reporting Time Note
+              <div className="cal-form-grid">
+                <label className="ps-field-label">
+                  Reporting Time
                   <select id="cal-remind-report" className="profile-input" style={{ height: '34px' }} defaultValue="60 min before">
                     <option value="">None</option>
                     <option value="30 min before">30 min before kickoff</option>
@@ -175,27 +175,36 @@ export default function CalendarView() {
                     <option value="90 min before">90 min before kickoff</option>
                   </select>
                 </label>
-                <button id="cal-remind-copy-group" className="btn wa-green-btn" type="button" style={{ height: '34px', padding: '0 14px', whiteSpace: 'nowrap' }}>Copy for Group</button>
-                <button id="cal-remind-sync-btn" className="tool-btn" type="button" style={{ height: '34px', padding: '0 12px', whiteSpace: 'nowrap' }}>Sync Sheet</button>
+                <label className="ps-field-label">
+                  WhatsApp Group Link (optional)
+                  <input id="cal-remind-grp-link" className="profile-input" style={{ height: '34px' }} type="url" placeholder="https://chat.whatsapp.com/..." />
+                </label>
+              </div>
+
+              <div className="cal-remind-toggles">
+                <label className="cal-remind-check">
+                  <input id="cal-remind-inc-squad" type="checkbox" />
+                  <span>Include FIT squad list</span>
+                </label>
+                <label className="cal-remind-check">
+                  <input id="cal-remind-inc-unavail" type="checkbox" />
+                  <span>Include injured/doubtful note</span>
+                </label>
               </div>
 
               <label className="ps-field-label">
-                Message (editable before sending)
-                <textarea id="cal-remind-msg" className="ps-textarea" style={{ minHeight: '96px', fontSize: '12.5px' }}></textarea>
+                Group Message (editable before sending)
+                <textarea id="cal-remind-msg" className="ps-textarea" style={{ minHeight: '150px', fontSize: '12.5px', lineHeight: '1.45' }}></textarea>
               </label>
 
-              <div className="cal-remind-bar">
-                <div className="pb-filters">
-                  <button id="cal-remind-fit-btn" className="sp-chip is-active" type="button">FIT Only</button>
-                  <button id="cal-remind-all-btn" className="sp-chip" type="button">All Squad</button>
-                </div>
-                <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
-                  <span id="cal-remind-progress" style={{ fontSize: '11.5px', fontWeight: '700', color: '#6ee7b7' }}>0 sent</span>
-                  <button id="cal-remind-reset-sent" className="tool-btn" type="button" style={{ height: '26px', padding: '0 9px', fontSize: '10.5px' }}>Reset Sent</button>
-                </div>
+              <div className="cal-remind-grp-actions">
+                <button id="cal-remind-share-btn" className="btn wa-green-btn" type="button" style={{ height: '38px', padding: '0 16px', flex: '1' }}>Share to WhatsApp</button>
+                <button id="cal-remind-copy-group" className="tool-btn" type="button" style={{ height: '38px', padding: '0 14px' }}>Copy Message</button>
+                <button id="cal-remind-open-grp" className="tool-btn" type="button" style={{ display: 'none', height: '38px', padding: '0 14px' }}>Copy &amp; Open Group</button>
               </div>
-
-              <div id="cal-remind-list" className="cal-remind-list"></div>
+              <p style={{ fontSize: '10.5px', color: 'var(--text-muted)', lineHeight: '1.4' }}>
+                Tip: <strong>Share to WhatsApp</strong> opens WhatsApp so you can tap your Benzofury group once and hit Send. If you paste your group invite link above, it saves for all coaches automatically.
+              </p>
             </div>
           </div>
     </>
