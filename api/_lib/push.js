@@ -1,10 +1,23 @@
-import { createRequire } from 'node:module';
-
-const require = createRequire(import.meta.url);
-const webpush = require('web-push');
-
+let cachedWebPush = null;
 let vapidConfigured = false;
 let lastKeyFingerprint = '';
+
+async function loadWebPush() {
+  if (cachedWebPush) return cachedWebPush;
+  try {
+    const mod = await import('web-push');
+    const candidate = mod && typeof mod.setVapidDetails === 'function'
+      ? mod
+      : (mod?.default && typeof mod.default.setVapidDetails === 'function' ? mod.default : null);
+    if (candidate) {
+      cachedWebPush = candidate;
+      return cachedWebPush;
+    }
+  } catch (err) {
+    console.error('web-push load error:', err);
+  }
+  return null;
+}
 
 export function getVapidPublicKey() {
   return (process.env.VAPID_PUBLIC_KEY || '').trim();
@@ -16,18 +29,20 @@ export function isPushConfigured() {
   return Boolean(pub && priv);
 }
 
-function ensureVapid() {
+async function ensureVapid() {
   const pub = (process.env.VAPID_PUBLIC_KEY || '').trim();
   const priv = (process.env.VAPID_PRIVATE_KEY || '').trim();
   const subject = (process.env.VAPID_SUBJECT || 'mailto:admin@benzofuryfc.com').trim();
-  if (!pub || !priv) return false;
+  if (!pub || !priv) return null;
+  const wp = await loadWebPush();
+  if (!wp) return null;
   const fp = `${pub}:${priv}:${subject}`;
   if (!vapidConfigured || fp !== lastKeyFingerprint) {
-    webpush.setVapidDetails(subject, pub, priv);
+    wp.setVapidDetails(subject, pub, priv);
     vapidConfigured = true;
     lastKeyFingerprint = fp;
   }
-  return true;
+  return wp;
 }
 
 export function normalizePushSubscription(raw) {
@@ -45,7 +60,8 @@ export function normalizePushSubscription(raw) {
  * skips the sender's own device endpoint.
  */
 export async function sendWebPushToAll(db, payload, opts = {}) {
-  if (!ensureVapid()) return { ok: false, configured: false, sent: 0 };
+  const wp = await ensureVapid();
+  if (!wp) return { ok: false, configured: isPushConfigured(), sent: 0 };
   const excludeEndpoint = String(opts.excludeEndpoint || '').trim();
   const query = excludeEndpoint ? { endpoint: { $ne: excludeEndpoint } } : {};
   const subs = await db.collection('push_subscriptions').find(query).toArray();
@@ -67,7 +83,7 @@ export async function sendWebPushToAll(db, payload, opts = {}) {
   await Promise.all(
     subs.map(async (sub) => {
       try {
-        await webpush.sendNotification(
+        await wp.sendNotification(
           { endpoint: sub.endpoint, keys: sub.keys },
           bodyStr,
           { TTL: 3600 },
