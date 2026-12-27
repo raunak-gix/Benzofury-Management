@@ -100,6 +100,18 @@ jobs:
                       '        <receiver android:name=\".ReminderReceiver\" android:exported=\"false\" />\n    </application>',
                       1,
                   )
+              if 'android:scheme=\"benzofury\"' not in mtxt:
+                  mtxt = mtxt.replace(
+                      '</activity>',
+                      '            <intent-filter>\n'
+                      '                <action android:name=\"android.intent.action.VIEW\" />\n'
+                      '                <category android:name=\"android.intent.category.DEFAULT\" />\n'
+                      '                <category android:name=\"android.intent.category.BROWSABLE\" />\n'
+                      '                <data android:scheme=\"benzofury\" android:host=\"auth\" />\n'
+                      '            </intent-filter>\n'
+                      '        </activity>',
+                      1,
+                  )
               manifest.write_text(mtxt, encoding='utf-8')
           "
           mkdir -p android/app/src/main/java/com/benzofuryfc/tacticalstudio
@@ -190,6 +202,8 @@ jobs:
           import java.io.OutputStream;
 
           public class MainActivity extends BridgeActivity {
+              private static String pendingAuthCode = "";
+
               @Override
               public void onCreate(Bundle savedInstanceState) {
                   super.onCreate(savedInstanceState);
@@ -198,9 +212,55 @@ jobs:
                   if (wv != null) {
                       wv.addJavascriptInterface(new NativeBridge(), "BenzofuryNative");
                   }
+                  handleAuthIntent(getIntent());
+              }
+
+              @Override
+              protected void onNewIntent(Intent intent) {
+                  super.onNewIntent(intent);
+                  setIntent(intent);
+                  handleAuthIntent(intent);
+              }
+
+              private void handleAuthIntent(Intent intent) {
+                  if (intent == null) return;
+                  Uri data = intent.getData();
+                  if (data == null) return;
+                  if (!"benzofury".equals(data.getScheme()) || !"auth".equals(data.getHost())) return;
+                  String code = data.getQueryParameter("code");
+                  if (code == null || code.isEmpty()) return;
+                  pendingAuthCode = code;
+                  WebView wv = getBridge() != null ? getBridge().getWebView() : null;
+                  if (wv != null) {
+                      String safe = code.replaceAll("[^a-zA-Z0-9_-]", "");
+                      wv.post(() -> wv.evaluateJavascript(
+                          "window.__bfHandleAppAuthCode ? (window.__bfHandleAppAuthCode('" + safe + "'), 1) : 0",
+                          res -> { if ("1".equals(res)) pendingAuthCode = ""; }
+                      ));
+                  }
               }
 
               public class NativeBridge {
+                  @JavascriptInterface
+                  public boolean openExternalAuth(String url) {
+                      try {
+                          if (url == null || !url.startsWith("https://")) return false;
+                          Intent intent = new Intent(Intent.ACTION_VIEW, Uri.parse(url));
+                          intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+                          startActivity(intent);
+                          return true;
+                      } catch (Exception e) {
+                          runOnUiThread(() -> Toast.makeText(MainActivity.this, "Could not open browser for Google Sign-In", Toast.LENGTH_SHORT).show());
+                          return false;
+                      }
+                  }
+
+                  @JavascriptInterface
+                  public String consumePendingAuthCode() {
+                      String c = pendingAuthCode;
+                      pendingAuthCode = "";
+                      return c == null ? "" : c;
+                  }
                   @JavascriptInterface
                   public boolean hasNotificationPermission() {
                       if (Build.VERSION.SDK_INT >= 33) {

@@ -1,0 +1,91 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Signing into Benzofury FC...</title>
+  <style>
+    body {
+      margin: 0;
+      min-height: 100vh;
+      display: grid;
+      place-items: center;
+      background: #05090f;
+      color: #f8fafc;
+      font-family: Inter, system-ui, sans-serif;
+      padding: 24px;
+      text-align: center;
+    }
+    .card {
+      max-width: 380px;
+      padding: 26px 24px;
+      border-radius: 16px;
+      border: 1px solid rgba(148, 163, 184, 0.25);
+      background: rgba(15, 23, 42, 0.92);
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+      align-items: center;
+    }
+    p { font-size: 13.5px; color: #94a3b8; margin: 0; line-height: 1.5; }
+    .err { color: #fda4af; }
+    .btn {
+      display: none;
+      margin-top: 6px;
+      padding: 11px 18px;
+      border-radius: 999px;
+      background: #0ea5e9;
+      color: #fff;
+      font-weight: 800;
+      font-size: 13px;
+      text-decoration: none;
+    }
+    .btn.is-visible { display: inline-flex; }
+  </style>
+</head>
+<body>
+  <div class="card">
+    <h2 style="margin:0;">Benzofury FC</h2>
+    <p id="msg">Completing Google Sign-In...</p>
+    <a id="return-btn" class="btn" href="#">Return to Benzofury FC App</a>
+  </div>
+  <script>
+    (async () => {
+      const msg = document.getElementById('msg');
+      const btn = document.getElementById('return-btn');
+      const hashParams = new URLSearchParams(location.hash.replace(/^#/, ''));
+      const errParam = hashParams.get('error');
+      const idToken = hashParams.get('id_token') || '';
+      if (errParam || !idToken) {
+        msg.className = 'err';
+        msg.textContent = errParam ? 'Google Sign-In cancelled: ' + errParam : 'Missing Google sign-in token. Return to the app and try again.';
+        return;
+      }
+      let nonce = '';
+      try {
+        nonce = sessionStorage.getItem('bf_g_nonce') || '';
+        sessionStorage.removeItem('bf_g_nonce');
+      } catch (e) {}
+      try {
+        const res = await fetch('/api/auth/google/handoff', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ credential: idToken, nonce }),
+        });
+        const data = await res.json();
+        if (!res.ok || !data.code) {
+          throw new Error(data.error || 'Could not complete sign-in.');
+        }
+        const deepLink = 'benzofury://auth?code=' + encodeURIComponent(data.code);
+        btn.href = deepLink;
+        btn.classList.add('is-visible');
+        msg.textContent = 'Signed in! Returning to the Benzofury FC app...';
+        location.href = deepLink;
+      } catch (err) {
+        msg.className = 'err';
+        msg.textContent = err.message || 'Sign-in failed. Please try again.';
+      }
+    })();
+  </script>
+</body>
+</html>

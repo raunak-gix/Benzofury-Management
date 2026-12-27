@@ -1259,18 +1259,74 @@
       }
     }
 
+    function hasNativeGoogleBridge() {
+      return Boolean(window.BenzofuryNative && typeof window.BenzofuryNative.openExternalAuth === 'function');
+    }
+
+    async function exchangeAppAuthCode(code) {
+      if (!code) return;
+      setAuthError('');
+      try {
+        const res = await fetch('/api/auth/google/exchange', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ code }),
+        });
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.error || 'Google sign-in failed.');
+
+        authState.user = data.user;
+        authState.hasUsers = true;
+        historyStack = [];
+        document.getElementById('undo-btn').disabled = true;
+        selectedSlotId = null;
+        selectedSubIdx = null;
+        updateUserHeader();
+        hideAuthOverlay();
+        await loadSharedStateFromServer(false);
+        restoreUiView();
+        applyRoleUI();
+        startMetaPolling();
+        showToast(`Signed in as ${data.user.displayName || data.user.username}`);
+      } catch (err) {
+        setAuthError(err.message || 'Google sign-in failed.');
+      }
+    }
+
+    window.__bfHandleAppAuthCode = (code) => {
+      if (code) exchangeAppAuthCode(String(code));
+    };
+
     function renderGoogleSignInButton(clientId) {
       const wrap = document.getElementById('auth-google-wrap');
       const btnHost = document.getElementById('auth-google-btn');
+      const appBtn = document.getElementById('auth-google-app-btn');
       const note = document.getElementById('auth-google-note');
       if (!wrap || !btnHost || !clientId) return;
       wrap.classList.add('is-visible');
       wrap.setAttribute('aria-hidden', 'false');
 
+      if (hasNativeGoogleBridge()) {
+        btnHost.style.display = 'none';
+        if (note) note.classList.remove('is-visible');
+        if (appBtn) {
+          appBtn.classList.add('is-visible');
+          if (!appBtn.dataset.bound) {
+            appBtn.dataset.bound = '1';
+            appBtn.addEventListener('click', () => {
+              const startUrl = `${window.location.origin}/google-app-start.html`;
+              window.BenzofuryNative.openExternalAuth(startUrl);
+            });
+          }
+        }
+        return;
+      }
+
       if (isEmbeddedWebView()) {
         btnHost.style.display = 'none';
+        if (appBtn) appBtn.classList.remove('is-visible');
         if (note) {
-          note.textContent = 'Google Sign-In works in your browser; inside the mobile app, use username & password.';
+          note.textContent = 'Update the Android app to enable Google Sign-In, or use username & password.';
           note.classList.add('is-visible');
         }
         return;
@@ -1335,6 +1391,13 @@
       }
 
       try {
+        if (window.BenzofuryNative && typeof window.BenzofuryNative.consumePendingAuthCode === 'function') {
+          const pendingCode = window.BenzofuryNative.consumePendingAuthCode();
+          if (pendingCode) {
+            await exchangeAppAuthCode(String(pendingCode));
+            if (authState.user) return;
+          }
+        }
         const res = await fetch('/api/auth/status', { cache: 'no-store' });
         const data = await res.json();
         authState.hasUsers = Boolean(data.hasUsers);

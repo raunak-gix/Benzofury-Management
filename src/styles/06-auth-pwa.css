@@ -187,6 +187,34 @@
       justify-content: center;
     }
 
+    .auth-google-app-btn {
+      display: none;
+      width: 100%;
+      max-width: 320px;
+      height: 42px;
+      border-radius: 999px;
+      border: 1px solid rgba(148, 163, 184, 0.35);
+      background: #131314;
+      color: #e3e3e3;
+      font-family: inherit;
+      font-size: 14px;
+      font-weight: 600;
+      align-items: center;
+      justify-content: center;
+      gap: 10px;
+      cursor: pointer;
+      transition: background 0.15s ease, border-color 0.15s ease;
+    }
+
+    .auth-google-app-btn:hover {
+      background: #1f2228;
+      border-color: rgba(148, 163, 184, 0.55);
+    }
+
+    .auth-google-app-btn.is-visible {
+      display: inline-flex;
+    }
+
     .auth-google-note {
       font-size: 11px;
       color: var(--text-muted);

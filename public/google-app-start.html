@@ -1,0 +1,68 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Opening Google Sign-In — Benzofury FC</title>
+  <style>
+    body {
+      margin: 0;
+      min-height: 100vh;
+      display: grid;
+      place-items: center;
+      background: #05090f;
+      color: #f8fafc;
+      font-family: Inter, system-ui, sans-serif;
+      padding: 24px;
+      text-align: center;
+    }
+    .card {
+      max-width: 360px;
+      padding: 24px;
+      border-radius: 16px;
+      border: 1px solid rgba(148, 163, 184, 0.25);
+      background: rgba(15, 23, 42, 0.9);
+    }
+    p { font-size: 13.5px; color: #94a3b8; line-height: 1.5; }
+    .err { color: #fda4af; }
+  </style>
+</head>
+<body>
+  <div class="card">
+    <h2>Benzofury FC</h2>
+    <p id="msg">Redirecting to Google Sign-In...</p>
+  </div>
+  <script>
+    (async () => {
+      const msg = document.getElementById('msg');
+      try {
+        const res = await fetch('/api/auth/status', { cache: 'no-store' });
+        const data = await res.json();
+        const clientId = data && data.googleClientId ? String(data.googleClientId).trim() : '';
+        if (!clientId) {
+          msg.className = 'err';
+          msg.textContent = 'Google Sign-In is not configured on this server.';
+          return;
+        }
+        const bytes = new Uint8Array(16);
+        crypto.getRandomValues(bytes);
+        const nonce = Array.from(bytes, (b) => b.toString(16).padStart(2, '0')).join('');
+        try { sessionStorage.setItem('bf_g_nonce', nonce); } catch (e) {}
+
+        const redirectUri = location.origin + '/google-app-callback.html';
+        const authUrl = new URL('https://accounts.google.com/o/oauth2/v2/auth');
+        authUrl.searchParams.set('client_id', clientId);
+        authUrl.searchParams.set('redirect_uri', redirectUri);
+        authUrl.searchParams.set('response_type', 'id_token');
+        authUrl.searchParams.set('scope', 'openid email profile');
+        authUrl.searchParams.set('nonce', nonce);
+        authUrl.searchParams.set('prompt', 'select_account');
+        location.replace(authUrl.toString());
+      } catch (err) {
+        msg.className = 'err';
+        msg.textContent = 'Could not start Google Sign-In. Return to the app and try again.';
+      }
+    })();
+  </script>
+</body>
+</html>

@@ -197,59 +197,39 @@ export default async function handler(req, res) {
       );
     }
 
-    // POST /auth/google (Google Identity Services ID token verification)
-    if (method === 'POST' && route === '/auth/google') {
-      const clientId = getGoogleClientId();
-      if (!clientId) {
-        return sendJson(res, 503, { error: 'Google Sign-In is not configured on this server.' });
-      }
-      const data = await readJsonBody(req, res);
-      if (!data) return;
-      const credential = String(data.credential ?? '').trim();
-      const remember = data.remember !== false;
-      if (!credential) {
-        return sendJson(res, 400, { error: 'Missing Google credential token.' });
-      }
-
-      let gPayload = null;
-      try {
-        const gRes = await fetch(
-          `https://oauth2.googleapis.com/tokeninfo?id_token=${encodeURIComponent(credential)}`,
-          { method: 'GET' },
-        );
-        if (!gRes.ok) {
-          return sendJson(res, 401, { error: 'Invalid or expired Google token.' });
-        }
-        gPayload = await gRes.json();
-      } catch (e) {
-        return sendJson(res, 502, { error: 'Could not verify token with Google. Please try again.' });
-      }
-
+    const verifyGoogleToken = async (credential, clientId, expectedNonce = '') => {
+      const gRes = await fetch(
+        `https://oauth2.googleapis.com/tokeninfo?id_token=${encodeURIComponent(credential)}`,
+        { method: 'GET' },
+      );
+      if (!gRes.ok) return { error: 'Invalid or expired Google token.', status: 401 };
+      const gPayload = await gRes.json();
       const issOk = gPayload.iss === 'accounts.google.com' || gPayload.iss === 'https://accounts.google.com';
       const audOk = gPayload.aud === clientId;
       const expOk = Number(gPayload.exp || 0) > Math.floor(Date.now() / 1000);
       const verified = gPayload.email_verified === 'true' || gPayload.email_verified === true;
+      const nonceOk = !expectedNonce || gPayload.nonce === expectedNonce;
       const email = String(gPayload.email || '').trim().toLowerCase();
       const sub = String(gPayload.sub || '').trim();
-      if (!issOk || !audOk || !expOk || !verified || !email || !sub) {
-        return sendJson(res, 401, { error: 'Google account verification failed.' });
+      if (!issOk || !audOk || !expOk || !verified || !nonceOk || !email || !sub) {
+        return { error: 'Google account verification failed.', status: 401 };
       }
+      return { payload: gPayload, email, sub };
+    };
 
-      let userDoc = await db.collection('users').findOne({ google_sub: sub });
-      const nowIso = new Date().toISOString();
+    const upsertGoogleUser = async (dbRef, gPayload, email, sub, nowIso) => {
+      let userDoc = await dbRef.collection('users').findOne({ google_sub: sub });
       let actionLabel = 'Signed in with Google';
-
       if (!userDoc) {
-        const byEmail = await db.collection('users').findOne({ emailLower: email });
+        const byEmail = await dbRef.collection('users').findOne({ emailLower: email });
         if (byEmail) {
-          await db.collection('users').updateOne(
+          await dbRef.collection('users').updateOne(
             { id: byEmail.id },
             { $set: { google_sub: sub, email, emailLower: email } },
           );
           userDoc = { ...byEmail, google_sub: sub, email, emailLower: email };
         }
       }
-
       if (!userDoc) {
         const rawBase = String(gPayload.name || email.split('@')[0] || 'User')
           .replace(/[^A-Za-z0-9 ._-]/g, '')
@@ -259,14 +239,14 @@ export default async function handler(req, res) {
         const baseName = rawBase.length >= 2 ? rawBase : 'Google User';
         let displayName = baseName;
         let suffix = 2;
-        while (await db.collection('users').findOne({ usernameLower: displayName.toLowerCase() }, { projection: { _id: 1 } })) {
+        while (await dbRef.collection('users').findOne({ usernameLower: displayName.toLowerCase() }, { projection: { _id: 1 } })) {
           const tail = ` ${suffix++}`;
           displayName = baseName.slice(0, Math.max(2, 24 - tail.length)) + tail;
         }
-        const existingCount = await db.collection('users').countDocuments();
+        const existingCount = await dbRef.collection('users').countDocuments();
         const role = existingCount === 0 ? 'admin' : 'viewer';
         const { saltHex, hashHex } = hashPassword(randomHex(32));
-        const id = await getNextSeq(db, 'users');
+        const id = await getNextSeq(dbRef, 'users');
         userDoc = {
           id,
           username: displayName,
@@ -280,10 +260,36 @@ export default async function handler(req, res) {
           password_hash: hashHex,
           created_at: nowIso,
         };
-        await db.collection('users').insertOne(userDoc);
+        await dbRef.collection('users').insertOne(userDoc);
         actionLabel = 'Registered via Google';
       }
+      return { userDoc, actionLabel };
+    };
 
+    // POST /auth/google (Google Identity Services ID token verification)
+    if (method === 'POST' && route === '/auth/google') {
+      const clientId = getGoogleClientId();
+      if (!clientId) {
+        return sendJson(res, 503, { error: 'Google Sign-In is not configured on this server.' });
+      }
+      const data = await readJsonBody(req, res);
+      if (!data) return;
+      const credential = String(data.credential ?? '').trim();
+      const remember = data.remember !== false;
+      if (!credential) {
+        return sendJson(res, 400, { error: 'Missing Google credential token.' });
+      }
+      let checked;
+      try {
+        checked = await verifyGoogleToken(credential, clientId);
+      } catch (e) {
+        return sendJson(res, 502, { error: 'Could not verify token with Google. Please try again.' });
+      }
+      if (checked.error) {
+        return sendJson(res, checked.status, { error: checked.error });
+      }
+      const nowIso = new Date().toISOString();
+      const { userDoc, actionLabel } = await upsertGoogleUser(db, checked.payload, checked.email, checked.sub, nowIso);
       const token = await createSession(db, userDoc.id, remember);
       await logAuthEvent(db, userDoc.id, userDoc.display_name, actionLabel, nowIso);
       return sendJson(
@@ -291,6 +297,69 @@ export default async function handler(req, res) {
         200,
         { user: serializeUser(userDoc), hasUsers: true },
         { 'Set-Cookie': makeSessionCookie(req, token, remember) },
+      );
+    }
+
+    // POST /auth/google/handoff (Android system browser -> single-use 2-min deep-link code)
+    if (method === 'POST' && route === '/auth/google/handoff') {
+      const clientId = getGoogleClientId();
+      if (!clientId) {
+        return sendJson(res, 503, { error: 'Google Sign-In is not configured on this server.' });
+      }
+      const data = await readJsonBody(req, res);
+      if (!data) return;
+      const credential = String(data.credential ?? '').trim();
+      const nonce = String(data.nonce ?? '').trim();
+      if (!credential) {
+        return sendJson(res, 400, { error: 'Missing Google credential token.' });
+      }
+      let checked;
+      try {
+        checked = await verifyGoogleToken(credential, clientId, nonce);
+      } catch (e) {
+        return sendJson(res, 502, { error: 'Could not verify token with Google.' });
+      }
+      if (checked.error) {
+        return sendJson(res, checked.status, { error: checked.error });
+      }
+      const nowIso = new Date().toISOString();
+      const { userDoc, actionLabel } = await upsertGoogleUser(db, checked.payload, checked.email, checked.sub, nowIso);
+      const code = randomHex(24);
+      const expiresAt = Date.now() + 2 * 60 * 1000;
+      await db.collection('auth_handoffs').insertOne({
+        code,
+        user_id: userDoc.id,
+        action_label: actionLabel,
+        created_at: nowIso,
+        expires_at: expiresAt,
+      });
+      return sendJson(res, 200, { code });
+    }
+
+    // POST /auth/google/exchange (Android WebView exchanges single-use code for real cookie session)
+    if (method === 'POST' && route === '/auth/google/exchange') {
+      const data = await readJsonBody(req, res);
+      if (!data) return;
+      const code = String(data.code ?? '').trim();
+      if (!code || code.length < 16) {
+        return sendJson(res, 400, { error: 'Invalid sign-in code.' });
+      }
+      const delRes = await db.collection('auth_handoffs').findOneAndDelete({ code });
+      const handoff = delRes && typeof delRes === 'object' && 'value' in delRes ? delRes.value : delRes;
+      if (!handoff || Number(handoff.expires_at || 0) < Date.now()) {
+        return sendJson(res, 401, { error: 'Sign-in link expired. Please try again.' });
+      }
+      const userDoc = await db.collection('users').findOne({ id: handoff.user_id });
+      if (!userDoc) {
+        return sendJson(res, 404, { error: 'Account not found.' });
+      }
+      const token = await createSession(db, userDoc.id, true);
+      await logAuthEvent(db, userDoc.id, userDoc.display_name, handoff.action_label || 'Signed in with Google (App)', new Date().toISOString());
+      return sendJson(
+        res,
+        200,
+        { user: serializeUser(userDoc), hasUsers: true },
+        { 'Set-Cookie': makeSessionCookie(req, token, true) },
       );
     }
 
