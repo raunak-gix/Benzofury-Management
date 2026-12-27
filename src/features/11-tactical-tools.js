@@ -382,7 +382,7 @@
         if (prev && [...sel.options].some((o) => o.value === prev)) sel.value = prev;
       };
       fill(pSel, primaryList, mdEventSide === 'opp' ? `— ${oppName} (Any) —` : '');
-      fill(sSel, primaryList, '— Assist / Sub On (Optional) —');
+      fill(sSel, primaryList, '— Sub On (Optional) —');
     }
 
     function renderMatchday() {
@@ -1022,10 +1022,10 @@
           if (evType === 'GOAL') {
             if (mdEventSide === 'opp') {
               state.matchday.oppScore = (state.matchday.oppScore || 0) + 1;
-              text = `\u26BD GOAL — ${p1}${p2 ? ` (Assist: ${p2})` : ''}`;
+              text = `\u26BD GOAL — ${p1}`;
             } else {
               state.matchday.bfScore = (state.matchday.bfScore || 0) + 1;
-              text = `\u26BD GOAL — ${p1}${p2 ? ` (Assist: ${p2})` : ''}`;
+              text = `\u26BD GOAL — ${p1}`;
             }
           } else if (evType === 'SAVE') {
             text = `Save — ${p1}`;

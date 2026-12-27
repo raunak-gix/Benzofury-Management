@@ -97,8 +97,8 @@ export default function LiveMatchday() {
               <select id="md-player-select" className="profile-select" aria-label="Primary player"></select>
             </label>
             <label className="ps-field-label">
-              <span>Assist / Sub On (Optional)</span>
-              <select id="md-sub-select" className="profile-select" aria-label="Secondary player"></select>
+              <span>Sub On (Optional)</span>
+              <select id="md-sub-select" className="profile-select" aria-label="Sub on player"></select>
             </label>
           </div>
 

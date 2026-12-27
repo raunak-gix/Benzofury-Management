@@ -206,12 +206,16 @@
       gap: 10px;
     }
     .mdv-stat {
-      padding: 10px 8px;
+      padding: 10px 6px;
       display: flex;
       flex-direction: column;
       align-items: center;
-      gap: 2px;
-      border-top: 2px solid rgba(148, 163, 184, 0.25);
+      justify-content: center;
+      gap: 3px;
+      border-radius: 12px;
+      border-top: 3px solid rgba(148, 163, 184, 0.25);
+      overflow: hidden;
+      min-height: 58px;
     }
     .mdv-stat.is-goal { border-top-color: #10d48e; }
     .mdv-stat.is-assist { border-top-color: #38bdf8; }
@@ -453,14 +457,14 @@
 
     @media (max-width: 900px) {
       .mdv-body-grid { grid-template-columns: 1fr; }
-      .mdv-stats-grid { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+      .mdv-stats-grid { grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 8px; }
     }
     @media (max-width: 640px) {
       .mdv-stats-grid { grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 5px; }
-      .mdv-stat { padding: 8px 3px; }
+      .mdv-stat { padding: 8px 2px; min-height: 54px; border-radius: 10px; }
       .mdv-stat-val { font-size: 20px; }
-      .mdv-stat-lbl { font-size: 9px; letter-spacing: 0.03em; }
-      .mdv-scoreboard { grid-template-columns: 1fr; gap: 14px; padding: 14px; }
+      .mdv-stat-lbl { font-size: 8.5px; letter-spacing: 0.03em; white-space: nowrap; }
+      .mdv-scoreboard { grid-template-columns: 1fr; gap: 10px; padding: 12px; }
       .mdv-score { font-size: 46px; }
       .mdv-clock { font-size: 42px; }
       .mdv-selects { grid-template-columns: 1fr; }
