@@ -130,11 +130,14 @@ export default async function handler(req, res) {
       const { saltHex, hashHex } = hashPassword(password);
       const id = await getNextSeq(db, 'users');
       const nowIso = new Date().toISOString();
+      const existingCount = await db.collection('users').countDocuments();
+      const role = existingCount === 0 ? 'admin' : 'viewer';
       const userDoc = {
         id,
         username: displayName,
         usernameLower,
         display_name: displayName,
+        role,
         password_salt: saltHex,
         password_hash: hashHex,
         created_at: nowIso,
@@ -239,9 +242,50 @@ export default async function handler(req, res) {
     if (!user) {
       return sendJson(res, 401, { error: 'Authentication required.' });
     }
+    const isAdmin = user.role === 'admin';
+    const requireAdmin = () => {
+      if (!isAdmin) {
+        sendJson(res, 403, { error: 'Admin access required.' });
+        return false;
+      }
+      return true;
+    };
+
+    // GET /users (Admin-only)
+    if (method === 'GET' && route === '/users') {
+      if (!requireAdmin()) return;
+      const rows = await db
+        .collection('users')
+        .find({}, { projection: { _id: 0, password_salt: 0, password_hash: 0 } })
+        .sort({ id: 1 })
+        .toArray();
+      return sendJson(res, 200, { users: rows.map(serializeUser) });
+    }
+
+    // PUT /users/:id/role (Admin-only)
+    const roleMatch = route.match(/^\/users\/(\d+)\/role$/);
+    if (method === 'PUT' && roleMatch) {
+      if (!requireAdmin()) return;
+      const targetId = Number(roleMatch[1]);
+      const data = await readJsonBody(req, res);
+      if (!data) return;
+      const nextRole = data.role === 'admin' ? 'admin' : (data.role === 'viewer' ? 'viewer' : '');
+      if (!nextRole) return sendJson(res, 400, { error: 'Role must be admin or viewer.' });
+      const target = await db.collection('users').findOne({ id: targetId }, { projection: { _id: 0, password_salt: 0, password_hash: 0 } });
+      if (!target) return sendJson(res, 404, { error: 'User not found.' });
+      if (target.role === 'admin' && nextRole === 'viewer') {
+        const adminCnt = await db.collection('users').countDocuments({ role: 'admin' });
+        if (adminCnt <= 1) {
+          return sendJson(res, 400, { error: 'Cannot demote the last remaining admin.' });
+        }
+      }
+      await db.collection('users').updateOne({ id: targetId }, { $set: { role: nextRole } });
+      return sendJson(res, 200, { user: serializeUser({ ...target, role: nextRole }) });
+    }
 
     // POST /export-png (GridFS temporary PNG + signed download URL)
     if (method === 'POST' && route === '/export-png') {
+      if (!requireAdmin()) return;
       const data = await readJsonBody(req, res);
       if (!data) return;
       const rawUrl = String(data.dataUrl ?? '').trim();
@@ -298,6 +342,7 @@ export default async function handler(req, res) {
 
     // PUT /state (does NOT spam edit_log — login-only log)
     if (method === 'PUT' && route === '/state') {
+      if (!requireAdmin()) return;
       const data = await readJsonBody(req, res);
       if (!data) return;
       const boardState = data.state;
@@ -426,6 +471,7 @@ export default async function handler(req, res) {
 
     // POST /players/sync-sheet
     if (method === 'POST' && route === '/players/sync-sheet') {
+      if (!requireAdmin()) return;
       const result = await syncPlayersFromSheet(db, user.display_name);
       if (result.updated > 0) {
         const excludeEndpoint = String(req.headers['x-push-endpoint'] || '').trim();
@@ -441,6 +487,7 @@ export default async function handler(req, res) {
 
     // PUT /players/:id
     if (method === 'PUT' && route.startsWith('/players/')) {
+      if (!requireAdmin()) return;
       const playerId = decodeURIComponent(route.slice('/players/'.length)).trim();
       if (!playerId || playerId.includes('/') || playerId.length > 40) {
         return sendJson(res, 400, { error: 'Invalid player ID.' });
@@ -541,6 +588,7 @@ export default async function handler(req, res) {
 
     // PUT /archive/:season
     if (method === 'PUT' && route.startsWith('/archive/')) {
+      if (!requireAdmin()) return;
       const season = decodeURIComponent(route.slice('/archive/'.length)).trim();
       if (!VALID_ARCHIVE_SEASONS.has(season)) {
         return sendJson(res, 400, { error: 'Season must be 2025 or 2026.' });
@@ -583,6 +631,7 @@ export default async function handler(req, res) {
 
     // POST /practice-sessions
     if (method === 'POST' && route === '/practice-sessions') {
+      if (!requireAdmin()) return;
       const data = await readJsonBody(req, res);
       if (!data) return;
       const existingList = await db
@@ -628,6 +677,7 @@ export default async function handler(req, res) {
 
     // PUT /practice-sessions/:id
     if (method === 'PUT' && route.startsWith('/practice-sessions/')) {
+      if (!requireAdmin()) return;
       const sid = decodeURIComponent(route.slice('/practice-sessions/'.length)).trim();
       if (!sid || sid.includes('/') || sid.length > 48) {
         return sendJson(res, 400, { error: 'Invalid session ID.' });
@@ -671,6 +721,7 @@ export default async function handler(req, res) {
 
     // DELETE /practice-sessions/:id
     if (method === 'DELETE' && route.startsWith('/practice-sessions/')) {
+      if (!requireAdmin()) return;
       const sid = decodeURIComponent(route.slice('/practice-sessions/'.length)).trim();
       if (!sid || sid.includes('/') || sid.length > 48) {
         return sendJson(res, 400, { error: 'Invalid session ID.' });
@@ -703,6 +754,7 @@ export default async function handler(req, res) {
 
     // POST /ai/play
     if (method === 'POST' && route === '/ai/play') {
+      if (!requireAdmin()) return;
       const data = await readJsonBody(req, res);
       if (!data) return;
       const prompt = String(data.prompt ?? '').trim().slice(0, 240);
@@ -730,6 +782,7 @@ export default async function handler(req, res) {
 
     // POST /ai
     if (method === 'POST' && route === '/ai') {
+      if (!requireAdmin()) return;
       const data = await readJsonBody(req, res);
       if (!data) return;
       const message = String(data.message ?? '').trim().slice(0, 1200);
@@ -898,6 +951,7 @@ Coaches: Raunak Das (Goalkeeping), Auvik Das (Scouting), Tapobrata Roy (Attackin
 
     // POST /ai/confirm
     if (method === 'POST' && route === '/ai/confirm') {
+      if (!requireAdmin()) return;
       const data = await readJsonBody(req, res);
       if (!data) return;
       const confirmId = String(data.confirmId ?? '').trim();

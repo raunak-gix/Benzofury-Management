@@ -1,0 +1,182 @@
+    /* ================= MSL 2027 ALL TEAM SQUADS PAGE ================= */
+    .teams-view {
+      display: none;
+      flex-direction: column;
+      gap: 16px;
+    }
+    body.page-teams .formation-strip,
+    body.page-teams .workspace,
+    body.page-teams .notes-section,
+    body.page-teams .matchday-section,
+    body.page-teams .playbook-section,
+    body.page-teams .archive-view,
+    body.page-teams .fixtures-view,
+    body.page-teams .attendance-view,
+    body.page-teams .practice-view,
+    body.page-teams .calendar-view,
+    body.page-teams .managers-view {
+      display: none !important;
+    }
+    body.page-teams .teams-view {
+      display: flex;
+    }
+    body.page-teams .opponent-section {
+      display: flex !important;
+    }
+    .squad27-scout-btn {
+      font-size: 10.5px;
+      font-weight: 800;
+      padding: 2px 9px;
+      border-radius: 999px;
+      background: rgba(244, 63, 94, 0.18);
+      color: #fecdd3;
+      border: 1px solid rgba(244, 63, 94, 0.42);
+      cursor: pointer;
+      transition: all 0.15s ease;
+    }
+    .squad27-scout-btn:hover {
+      background: rgba(244, 63, 94, 0.32);
+      color: #fff;
+    }
+
+    .squads27-section {
+      padding: 16px 18px;
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+    }
+    .squads27-search-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      flex-wrap: wrap;
+    }
+    .squads27-hint {
+      font-size: 11px;
+      color: var(--text-muted);
+    }
+    .squads27-grid {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 12px;
+      align-items: start;
+    }
+    @media (max-width: 900px) {
+      .squads27-grid {
+        grid-template-columns: 1fr;
+      }
+    }
+    .squad27-card {
+      border-radius: 14px;
+      overflow: hidden;
+      background: rgba(10, 19, 34, 0.88);
+      border: 1px solid rgba(148, 163, 184, 0.2);
+      transition: border-color 0.16s ease;
+    }
+    .squad27-card.is-benzo {
+      border-color: rgba(56, 189, 248, 0.55);
+      background: linear-gradient(180deg, rgba(14, 165, 233, 0.12), rgba(8, 16, 30, 0.94));
+    }
+    .squad27-card-head {
+      width: 100%;
+      padding: 11px 13px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      background: transparent;
+      border: none;
+      color: #f8fafc;
+      cursor: pointer;
+      text-align: left;
+      flex-wrap: wrap;
+    }
+    .squad27-card-head:hover {
+      background: rgba(56, 189, 248, 0.08);
+    }
+    .squad27-head-left {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      min-width: 0;
+    }
+    .squad27-grp-badge {
+      font-size: 9.5px;
+      font-weight: 900;
+      letter-spacing: 0.06em;
+      text-transform: uppercase;
+      padding: 2px 7px;
+      border-radius: 999px;
+      background: rgba(56, 189, 248, 0.16);
+      color: #bae6fd;
+      border: 1px solid rgba(56, 189, 248, 0.35);
+      flex-shrink: 0;
+    }
+    .squad27-team-name {
+      font-family: 'Barlow Condensed', 'Inter', sans-serif;
+      font-size: 19px;
+      font-weight: 800;
+      letter-spacing: 0.02em;
+      color: #f8fafc;
+    }
+    .squad27-head-right {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      flex-wrap: wrap;
+    }
+    .squad27-meta-pill {
+      font-size: 10.5px;
+      font-weight: 700;
+      padding: 2px 8px;
+      border-radius: 999px;
+      background: rgba(148, 163, 184, 0.14);
+      color: #cbd5e1;
+    }
+    .squad27-meta-pill.is-bid {
+      background: rgba(245, 158, 11, 0.16);
+      color: #fde68a;
+    }
+    .squad27-chev {
+      font-size: 10px;
+      color: var(--text-muted);
+      margin-left: 2px;
+    }
+    .squad27-table-wrap {
+      overflow-x: auto;
+      border-top: 1px solid rgba(148, 163, 184, 0.14);
+    }
+    .squad27-table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 12px;
+    }
+    .squad27-table th {
+      text-align: left;
+      padding: 7px 10px;
+      font-size: 10px;
+      text-transform: uppercase;
+      letter-spacing: 0.06em;
+      color: var(--text-muted);
+      background: rgba(5, 11, 20, 0.65);
+      border-bottom: 1px solid rgba(148, 163, 184, 0.14);
+      white-space: nowrap;
+    }
+    .squad27-table td {
+      padding: 7px 10px;
+      color: #cbd5e1;
+      border-bottom: 1px solid rgba(148, 163, 184, 0.08);
+      white-space: nowrap;
+    }
+    .squad27-table tr:last-child td {
+      border-bottom: none;
+    }
+    .squad27-table tr.is-top-bid td {
+      background: rgba(245, 158, 11, 0.09);
+      color: #fef3c7;
+    }
+    .squad27-player-name {
+      font-weight: 700;
+      color: #f8fafc !important;
+    }

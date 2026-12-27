@@ -53,55 +53,28 @@
       'Rohan', 'Kabir', 'Vikram', 'Arjun', 'Dev', 'Nikhil', 'Sameer', 'Pranav', 'Aditya', 'Zain', 'Varun',
     ];
 
-    // Official Opponent Squads (names only)
-    const OFFICIAL_OPPONENT_ROSTERS = {
-      jager: [
-        'Devraj Sanfui',
-        'Sumit Chaudhuri',
-        'Rahul Kumar',
-        'Parthib Pal',
-        'Nakshab Kham',
-        'Arghadeep Basu',
-        'Pushkal Chandra',
-        'Omkar Kumar Pathak',
-        'Soumybrata Basu',
-        'Mahir Tanzim',
-        'Ayan Baidya',
-        'Tamoghno Das',
-        'Soumyajit Nag',
-        'Abhimandan Chakraborty',
-        'Swastik Gupta',
-        'Shreerup Roy',
-        'Jit Mondal',
-        'Aritra Koner',
-        'Diptayan Dutta',
-      ],
-      monks: [
-        'Subhamkar Maji',
-        'Prasenjit Saha',
-        'Sarthak Saha',
-        'Swapnil Mazumder',
-        'Kushanabha Jana',
-        'Apurba Ghorai',
-        'Sagnik Maity',
-        'Tuhin Subhra Dhak',
-        'Soumyadeep Roy',
-        'Sarthak Mandal',
-        'Kunal Kanti Das',
-        'Soham Sadhukan',
-        'Sayak Chandra',
-        'Md Azam',
-        'Rajdeep Deb',
-        'Soumyadeep Chakraborty',
-        'Arindam Biswas',
-      ],
-    };
+    // Official Opponent Squads for ALL 11 rival MSL 2027 teams (from msl2027Squads.js)
+    const RIVAL_SQUADS_LIST = (typeof MSL_2027_SQUADS !== 'undefined' ? MSL_2027_SQUADS : []).filter((t) => !t.isBenzo);
+
+    function matchRivalSquad(teamName) {
+      const key = String(teamName || '').trim().toLowerCase();
+      if (!key) return null;
+      return RIVAL_SQUADS_LIST.find((s) => {
+        const sn = s.name.toLowerCase();
+        return sn === key || sn.includes(key) || key.includes(sn) ||
+          (s.id === 'jager' && key.includes('jager')) ||
+          (s.id === 'monks' && key.includes('monk')) ||
+          (s.id === 'mariners' && key.includes('mariner')) ||
+          (s.id === 'drakes' && key.includes('drake')) ||
+          (s.id === 'blitz' && key.includes('blitz')) ||
+          (s.id === 'timber' && key.includes('timber')) ||
+          (s.id === 'intercity' && key.includes('intercity'));
+      }) || null;
+    }
 
     function getOfficialOpponentRoster(teamName) {
-      const key = String(teamName || '').trim().toLowerCase();
-      if (key.includes('jager')) return OFFICIAL_OPPONENT_ROSTERS.jager;
-      if (key.includes('monk')) return OFFICIAL_OPPONENT_ROSTERS.monks;
-      return null;
+      const sq = matchRivalSquad(teamName);
+      return sq ? sq.players.map((p) => p.name) : null;
     }
 
     function getOppShortName(fullName) {
@@ -123,14 +96,55 @@
     }
 
     function createDefaultOpponentsState() {
+      const teams = RIVAL_SQUADS_LIST.length > 0
+        ? RIVAL_SQUADS_LIST.map((s) => makeOpponentTeam(`opp-${s.id}`, s.name, '4-4-2', ''))
+        : [
+            makeOpponentTeam('opp-monks', 'Monks', '4-4-2', ''),
+            makeOpponentTeam('opp-jager', 'Jager Masters', '4-4-2', ''),
+          ];
       return {
-        activeTeamId: 'opp-monks',
-        teams: [
-          makeOpponentTeam('opp-monks', 'Monks', '4-4-2', ''),
-          makeOpponentTeam('opp-jager', 'Jager', '4-4-2', ''),
-        ],
+        activeTeamId: teams[0]?.id || 'opp-monks',
+        teams,
       };
     }
+
+    function ensureAllRivalOpponents() {
+      if (!state.opponents || !Array.isArray(state.opponents.teams)) {
+        state.opponents = createDefaultOpponentsState();
+        return;
+      }
+      RIVAL_SQUADS_LIST.forEach((sq) => {
+        const exists = state.opponents.teams.find((t) => {
+          const matched = matchRivalSquad(t.name);
+          return t.id === `opp-${sq.id}` || (matched && matched.id === sq.id);
+        });
+        if (!exists) {
+          state.opponents.teams.push(makeOpponentTeam(`opp-${sq.id}`, sq.name, '4-4-2', ''));
+        }
+      });
+    }
+
+    window.openOpponentScoutByTeam = (teamIdOrName) => {
+      ensureAllRivalOpponents();
+      const target = state.opponents.teams.find((t) => {
+        const matched = matchRivalSquad(t.name);
+        return t.id === `opp-${teamIdOrName}` ||
+          t.name.toLowerCase() === String(teamIdOrName || '').toLowerCase() ||
+          (matched && matched.id === teamIdOrName);
+      });
+      if (target) {
+        state.opponents.activeTeamId = target.id;
+        oppSelectedIdx = null;
+        renderOpponentBoard();
+        const section = document.getElementById('opponent-section');
+        if (section) {
+          setTimeout(() => {
+            section.scrollIntoView({ behavior: 'smooth', block: 'start' });
+            requestAnimationFrame(() => resizeOppCanvas());
+          }, 40);
+        }
+      }
+    };
 
     state.opponents = createDefaultOpponentsState();
     let oppSelectedIdx = null;
@@ -139,9 +153,7 @@
     let oppCurrentStroke = null;
 
     function getActiveOpponent() {
-      if (!state.opponents || !Array.isArray(state.opponents.teams) || state.opponents.teams.length === 0) {
-        state.opponents = createDefaultOpponentsState();
-      }
+      ensureAllRivalOpponents();
       let team = state.opponents.teams.find((t) => t.id === state.opponents.activeTeamId);
       if (!team) {
         team = state.opponents.teams[0];

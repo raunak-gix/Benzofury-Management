@@ -222,6 +222,7 @@ export function serializeUser(row) {
     id: row.id,
     username: row.username,
     displayName: row.display_name,
+    role: row.role === 'admin' ? 'admin' : 'viewer',
     createdAt: row.created_at,
   };
 }

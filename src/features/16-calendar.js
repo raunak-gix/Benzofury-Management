@@ -123,6 +123,7 @@
     }
 
     function openCalEventModal(opts = {}) {
+      if (!isAdminUser()) return;
       const modal = document.getElementById('cal-event-modal');
       if (!modal) return;
       const isEdit = Boolean(opts.event);
@@ -146,6 +147,7 @@
     }
 
     function openCalFixturesModal() {
+      if (!isAdminUser()) return;
       const modal = document.getElementById('cal-fx-modal');
       const list = document.getElementById('cal-fx-sched-list');
       if (!modal || !list) return;
@@ -246,6 +248,7 @@
         const editBtn = document.createElement('button');
         editBtn.type = 'button';
         editBtn.className = 'tool-btn';
+        editBtn.dataset.adminOnly = '1';
         editBtn.style.cssText = 'height:26px;padding:0 9px;font-size:11px;';
         editBtn.textContent = 'Edit';
         editBtn.addEventListener('click', () => {
@@ -255,6 +258,7 @@
         const delBtn = document.createElement('button');
         delBtn.type = 'button';
         delBtn.className = 'tool-btn ps-danger-btn';
+        delBtn.dataset.adminOnly = '1';
         delBtn.style.cssText = 'height:26px;padding:0 9px;font-size:11px;';
         delBtn.textContent = 'Delete';
         delBtn.addEventListener('click', () => {
@@ -277,6 +281,7 @@
         const dateBtn = document.createElement('button');
         dateBtn.type = 'button';
         dateBtn.className = 'tool-btn';
+        dateBtn.dataset.adminOnly = '1';
         dateBtn.style.cssText = 'height:26px;padding:0 9px;font-size:11px;';
         dateBtn.textContent = 'Edit Date';
         dateBtn.addEventListener('click', openCalFixturesModal);
@@ -414,7 +419,7 @@
     }
 
     function openCalRemindModal(item) {
-      if (!item) return;
+      if (!item || !isAdminUser()) return;
       const modal = document.getElementById('cal-remind-modal');
       if (!modal) return;
       calRemindUi.item = item;

@@ -243,6 +243,7 @@
     }
 
     function startNewPracticeSlide() {
+      if (!isAdminUser()) return;
       if (psState.editing && psState.dirty) {
         if (!window.confirm('You have unsaved changes on the current slide. Discard them and start a new slide?')) return;
       }
@@ -265,6 +266,7 @@
     }
 
     function enterPracticeEditMode() {
+      if (!isAdminUser()) return;
       const s = psState.sessions.find((x) => x.id === psState.activeId);
       if (!s) return;
       stopPracticeVoice();
@@ -346,6 +348,7 @@
     }
 
     async function deleteCurrentPracticeSlide() {
+      if (!isAdminUser()) return;
       if (!psState.activeId || psState.activeId === '__new__') {
         cancelPracticeEdit();
         return;
@@ -483,10 +486,13 @@
         const p = document.createElement('p');
         p.style.maxWidth = '460px';
         p.style.fontSize = '12.5px';
-        p.textContent = 'Add a slide after each training session, name it (like "Practice Session 1"), dictate voice notes for players, attach photos, and save everything cleanly to the database.';
+        p.textContent = isAdminUser()
+          ? 'Add a slide after each training session, name it (like "Practice Session 1"), dictate voice notes for players, attach photos, and save everything cleanly to the database.'
+          : 'No practice session slides have been published yet. Check back after the next training session.';
         const cta = document.createElement('button');
         cta.type = 'button';
         cta.className = 'btn btn-primary';
+        cta.dataset.adminOnly = '1';
         cta.textContent = '+ Create Practice Session 1';
         cta.style.height = '38px';
         cta.style.padding = '0 18px';
@@ -649,6 +655,7 @@
         const editBtn = document.createElement('button');
         editBtn.type = 'button';
         editBtn.className = 'btn btn-primary';
+        editBtn.dataset.adminOnly = '1';
         editBtn.style.height = '34px';
         editBtn.style.padding = '0 14px';
         editBtn.textContent = 'Edit Slide';
@@ -657,6 +664,7 @@
         const delBtn = document.createElement('button');
         delBtn.type = 'button';
         delBtn.className = 'tool-btn ps-danger-btn';
+        delBtn.dataset.adminOnly = '1';
         delBtn.textContent = 'Delete';
         delBtn.addEventListener('click', deleteCurrentPracticeSlide);
 

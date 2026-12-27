@@ -1,3 +1,5 @@
+import { MANAGERS_2025, PLAYERS_2025, MANAGERS_2026, PLAYERS_2026 } from '../data/managers.js';
+
 export default function SeasonArchiveView() {
   return (
     <>
@@ -119,6 +121,154 @@ export default function SeasonArchiveView() {
                   <input id="ap-note" className="profile-input" type="text" maxLength={60} placeholder="Optional note (e.g. Captain, Top Scorer, Golden Glove)..." />
                 </form>
                 <ul id="archive-player-list" className="past-player-list"></ul>
+              </div>
+            </div>
+
+            {/* MSL 2025 Managers */}
+            <div id="archive-managers-2025" className="card archive-card">
+              <div className="archive-card-head">
+                <div>
+                  <h3 className="archive-card-title">Managers</h3>
+                  <span style={{ fontSize: '11.5px', color: 'var(--text-muted)', fontWeight: '600' }}>MSL 2025 Management Team</span>
+                </div>
+                <span className="pill-count">{MANAGERS_2025.length} Managers</span>
+              </div>
+              <div className="mgr-grid mgr-grid-square">
+                {MANAGERS_2025.map((mgr) => (
+                  <article
+                    key={mgr.id}
+                    className="mgr-card"
+                    style={{ cursor: 'pointer' }}
+                    onClick={() => {
+                      const overlay = document.getElementById('lightbox-overlay');
+                      const img = document.getElementById('lightbox-img');
+                      const cap = document.getElementById('lightbox-caption');
+                      if (overlay && img) {
+                        img.src = mgr.photo;
+                        if (cap) cap.textContent = `${mgr.name} — MSL 2025 Manager`;
+                        overlay.classList.add('is-open');
+                      }
+                    }}
+                  >
+                    <div className="mgr-photo-wrap">
+                      <img className="mgr-photo" src={mgr.photo} alt={mgr.name} loading="lazy" />
+                    </div>
+                    <div className="mgr-card-footer">
+                      <div className="mgr-name" title={mgr.name}>{mgr.name}</div>
+                    </div>
+                  </article>
+                ))}
+              </div>
+            </div>
+
+            {/* MSL 2025 Players */}
+            <div id="archive-players-2025" className="card archive-card">
+              <div className="archive-card-head">
+                <div>
+                  <h3 className="archive-card-title">Players</h3>
+                  <span style={{ fontSize: '11.5px', color: 'var(--text-muted)', fontWeight: '600' }}>MSL 2025 Squad Cards</span>
+                </div>
+                <span className="pill-count">{PLAYERS_2025.length} Players</span>
+              </div>
+              <div className="mgr-grid mgr-grid-square">
+                {PLAYERS_2025.map((pl) => (
+                  <article
+                    key={pl.id}
+                    className="mgr-card"
+                    style={{ cursor: 'pointer' }}
+                    onClick={() => {
+                      const overlay = document.getElementById('lightbox-overlay');
+                      const img = document.getElementById('lightbox-img');
+                      const cap = document.getElementById('lightbox-caption');
+                      if (overlay && img) {
+                        img.src = pl.photo;
+                        if (cap) cap.textContent = `${pl.name} — MSL 2025 Player`;
+                        overlay.classList.add('is-open');
+                      }
+                    }}
+                  >
+                    <div className="mgr-photo-wrap">
+                      <img className="mgr-photo" src={pl.photo} alt={pl.name} loading="lazy" />
+                    </div>
+                    <div className="mgr-card-footer">
+                      <div className="mgr-name" title={pl.name}>{pl.name}</div>
+                    </div>
+                  </article>
+                ))}
+              </div>
+            </div>
+
+            {/* MSL 2026 Managers */}
+            <div id="archive-managers-2026" className="card archive-card">
+              <div className="archive-card-head">
+                <div>
+                  <h3 className="archive-card-title">Managers</h3>
+                  <span style={{ fontSize: '11.5px', color: 'var(--text-muted)', fontWeight: '600' }}>MSL 2026 Management Team</span>
+                </div>
+                <span className="pill-count">{MANAGERS_2026.length} Managers</span>
+              </div>
+              <div className="mgr-grid mgr-grid-2026">
+                {MANAGERS_2026.map((mgr) => (
+                  <article
+                    key={mgr.id}
+                    className="mgr-card"
+                    style={{ cursor: 'pointer' }}
+                    onClick={() => {
+                      const overlay = document.getElementById('lightbox-overlay');
+                      const img = document.getElementById('lightbox-img');
+                      const cap = document.getElementById('lightbox-caption');
+                      if (overlay && img) {
+                        img.src = mgr.photo;
+                        if (cap) cap.textContent = `${mgr.name} — MSL 2026 Manager`;
+                        overlay.classList.add('is-open');
+                      }
+                    }}
+                  >
+                    <div className="mgr-photo-wrap">
+                      <img className="mgr-photo" src={mgr.photo} alt={mgr.name} loading="lazy" />
+                    </div>
+                    <div className="mgr-card-footer">
+                      <div className="mgr-name" title={mgr.name}>{mgr.name}</div>
+                    </div>
+                  </article>
+                ))}
+              </div>
+            </div>
+
+            {/* MSL 2026 Players */}
+            <div id="archive-players-2026" className="card archive-card">
+              <div className="archive-card-head">
+                <div>
+                  <h3 className="archive-card-title">Players</h3>
+                  <span style={{ fontSize: '11.5px', color: 'var(--text-muted)', fontWeight: '600' }}>MSL 2026 Squad Cards</span>
+                </div>
+                <span className="pill-count">{PLAYERS_2026.length} Players</span>
+              </div>
+              <div className="mgr-grid mgr-grid-square">
+                {PLAYERS_2026.map((pl) => (
+                  <article
+                    key={pl.id}
+                    className="mgr-card"
+                    style={{ cursor: 'pointer' }}
+                    onClick={() => {
+                      const overlay = document.getElementById('lightbox-overlay');
+                      const img = document.getElementById('lightbox-img');
+                      const cap = document.getElementById('lightbox-caption');
+                      if (overlay && img) {
+                        img.src = pl.photo;
+                        if (cap) cap.textContent = `${pl.name} — MSL 2026 Player`;
+                        overlay.classList.add('is-open');
+                      }
+                    }}
+                  >
+                    <div className="mgr-photo-wrap">
+                      <img className="mgr-photo" src={pl.photo} alt={pl.name} loading="lazy" />
+                    </div>
+                    <div className="mgr-card-footer">
+                      <div className="mgr-name" title={pl.name}>{pl.name}</div>
+                    </div>
+                  </article>
+                ))}
               </div>
             </div>
 

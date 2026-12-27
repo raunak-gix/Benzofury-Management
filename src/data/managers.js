@@ -1,0 +1,103 @@
+/* MSL 2027 Managers — names and portraits from shared Google Drive folder */
+export const MANAGERS_2027 = [
+  { id: 'maitry-2', name: 'Maitry', photo: '/managers-photos/maitry-2.webp' },
+  { id: 'swarna', name: 'Swarna', photo: '/managers-photos/swarna.webp' },
+  { id: 'abhik', name: 'Abhik', photo: '/managers-photos/abhik.webp' },
+  { id: 'adarsha', name: 'Adarsha', photo: '/managers-photos/adarsha.webp' },
+  { id: 'ahnaf', name: 'Ahnaf', photo: '/managers-photos/ahnaf.webp' },
+  { id: 'akash', name: 'Akash', photo: '/managers-photos/akash.webp' },
+  { id: 'ankit', name: 'Ankit', photo: '/managers-photos/ankit.webp' },
+  { id: 'anubhab', name: 'Anubhab', photo: '/managers-photos/anubhab.webp' },
+  { id: 'anubhab-c', name: 'Anubhab C', photo: '/managers-photos/anubhab-c.webp' },
+  { id: 'aritra', name: 'Aritra', photo: '/managers-photos/aritra.webp' },
+  { id: 'debaprasad', name: 'Debaprasad', photo: '/managers-photos/debaprasad.webp' },
+  { id: 'harsh', name: 'Harsh', photo: '/managers-photos/harsh.webp' },
+  { id: 'mantasha', name: 'Mantasha', photo: '/managers-photos/mantasha.webp' },
+  { id: 'shreyashi', name: 'Shreyashi', photo: '/managers-photos/shreyashi.webp' },
+  { id: 'soham', name: 'Soham', photo: '/managers-photos/soham.webp' },
+  { id: 'subhra', name: 'Subhra', photo: '/managers-photos/subhra.webp' },
+  { id: 'suprojit', name: 'Suprojit', photo: '/managers-photos/suprojit.webp' },
+];
+
+/* MSL 2025 Managers — names and portraits from shared Google Drive folder */
+export const MANAGERS_2025 = [
+  { id: 'm2025-aditya', name: 'Aditya', photo: '/managers-photos/m2025-aditya.webp' },
+  { id: 'm2025-aftab', name: 'Aftab', photo: '/managers-photos/m2025-aftab.webp' },
+  { id: 'm2025-aritra', name: 'Aritra', photo: '/managers-photos/m2025-aritra.webp' },
+  { id: 'm2025-debasmita', name: 'Debasmita', photo: '/managers-photos/m2025-debasmita.webp' },
+  { id: 'm2025-debdip', name: 'Debdip', photo: '/managers-photos/m2025-debdip.webp' },
+  { id: 'm2025-nilarghya', name: 'Nilarghya', photo: '/managers-photos/m2025-nilarghya.webp' },
+  { id: 'm2025-nupur', name: 'Nupur', photo: '/managers-photos/m2025-nupur.webp' },
+  { id: 'm2025-raunak', name: 'Raunak', photo: '/managers-photos/m2025-raunak.webp' },
+  { id: 'm2025-sahil', name: 'Sahil', photo: '/managers-photos/m2025-sahil.webp' },
+  { id: 'm2025-simran', name: 'Simran', photo: '/managers-photos/m2025-simran.webp' },
+  { id: 'm2025-sinjini-3', name: 'Sinjini', photo: '/managers-photos/m2025-sinjini-3.webp' },
+  { id: 'm2025-sudipan', name: 'Sudipan', photo: '/managers-photos/m2025-sudipan.webp' },
+  { id: 'm2025-sumit-2', name: 'Sumit', photo: '/managers-photos/m2025-sumit-2.webp' },
+  { id: 'm2025-tapo', name: 'Tapo', photo: '/managers-photos/m2025-tapo.webp' },
+  { id: 'm2025-titir', name: 'Titir', photo: '/managers-photos/m2025-titir.webp' },
+];
+
+/* MSL 2025 Players — names and portraits from shared Google Drive folder */
+export const PLAYERS_2025 = [
+  { id: 'p2025-aditya', name: 'Aditya', photo: '/players-photos/p2025-aditya.webp' },
+  { id: 'p2025-akash', name: 'Akash', photo: '/players-photos/p2025-akash.webp' },
+  { id: 'p2025-anaranya', name: 'Anaranya', photo: '/players-photos/p2025-anaranya.webp' },
+  { id: 'p2025-anjan', name: 'Anjan', photo: '/players-photos/p2025-anjan.webp' },
+  { id: 'p2025-anurag', name: 'Anurag', photo: '/players-photos/p2025-anurag.webp' },
+  { id: 'p2025-argha', name: 'Argha', photo: '/players-photos/p2025-argha.webp' },
+  { id: 'p2025-arko', name: 'Arko', photo: '/players-photos/p2025-arko.webp' },
+  { id: 'p2025-arya', name: 'Arya', photo: '/players-photos/p2025-arya.webp' },
+  { id: 'p2025-auvik', name: 'Auvik', photo: '/players-photos/p2025-auvik.webp' },
+  { id: 'p2025-ayan', name: 'Ayan', photo: '/players-photos/p2025-ayan.webp' },
+  { id: 'p2025-joydeep', name: 'Joydeep', photo: '/players-photos/p2025-joydeep.webp' },
+  { id: 'p2025-rajesh', name: 'Rajesh', photo: '/players-photos/p2025-rajesh.webp' },
+  { id: 'p2025-richeek', name: 'Richeek', photo: '/players-photos/p2025-richeek.webp' },
+  { id: 'p2025-sandip', name: 'Sandip', photo: '/players-photos/p2025-sandip.webp' },
+  { id: 'p2025-santanu', name: 'Santanu', photo: '/players-photos/p2025-santanu.webp' },
+  { id: 'p2025-sarbajit', name: 'Sarbajit', photo: '/players-photos/p2025-sarbajit.webp' },
+  { id: 'p2025-satwik', name: 'Satwik', photo: '/players-photos/p2025-satwik.webp' },
+  { id: 'p2025-sujay', name: 'Sujay', photo: '/players-photos/p2025-sujay.webp' },
+  { id: 'p2025-supratim', name: 'Supratim', photo: '/players-photos/p2025-supratim.webp' },
+  { id: 'p2025-tapo-player-1', name: 'Tapo', photo: '/players-photos/p2025-tapo-player-1.webp' },
+];
+
+/* MSL 2026 Managers — names and portraits from shared Google Drive folder */
+export const MANAGERS_2026 = [
+  { id: 'm2026-abhik', name: 'Abhik', photo: '/managers-photos/m2026-abhik.webp' },
+  { id: 'm2026-aditya', name: 'Aditya', photo: '/managers-photos/m2026-aditya.webp' },
+  { id: 'm2026-aftab', name: 'Aftab', photo: '/managers-photos/m2026-aftab.webp' },
+  { id: 'm2026-alok', name: 'Alok', photo: '/managers-photos/m2026-alok.webp' },
+  { id: 'm2026-amrita', name: 'Amrita', photo: '/managers-photos/m2026-amrita.webp' },
+  { id: 'm2026-ankit', name: 'Ankit', photo: '/managers-photos/m2026-ankit.webp' },
+  { id: 'm2026-annesha', name: 'Annesha', photo: '/managers-photos/m2026-annesha.webp' },
+  { id: 'm2026-anubhab', name: 'Anubhab', photo: '/managers-photos/m2026-anubhab.webp' },
+  { id: 'm2026-aritra', name: 'Aritra', photo: '/managers-photos/m2026-aritra.webp' },
+  { id: 'm2026-banani', name: 'Banani', photo: '/managers-photos/m2026-banani.webp' },
+  { id: 'm2026-sahil', name: 'Sahil', photo: '/managers-photos/m2026-sahil.webp' },
+  { id: 'm2026-sashank', name: 'Sashank', photo: '/managers-photos/m2026-sashank.webp' },
+  { id: 'm2026-subarna', name: 'Subarna', photo: '/managers-photos/m2026-subarna.webp' },
+  { id: 'm2026-sudipan', name: 'Sudipan', photo: '/managers-photos/m2026-sudipan.webp' },
+  { id: 'm2026-sudipta', name: 'Sudipta', photo: '/managers-photos/m2026-sudipta.webp' },
+  { id: 'm2026-trishika', name: 'Trishika', photo: '/managers-photos/m2026-trishika.webp' },
+];
+
+/* MSL 2026 Players — names and portraits from shared Google Drive folder */
+export const PLAYERS_2026 = [
+  { id: 'p2026-argha', name: 'Argha', photo: '/players-photos/p2026-argha.webp' },
+  { id: 'p2026-arya', name: 'Arya', photo: '/players-photos/p2026-arya.webp' },
+  { id: 'p2026-auvik', name: 'Auvik', photo: '/players-photos/p2026-auvik.webp' },
+  { id: 'p2026-bineet', name: 'Bineet', photo: '/players-photos/p2026-bineet.webp' },
+  { id: 'p2026-deep', name: 'Deep', photo: '/players-photos/p2026-deep.webp' },
+  { id: 'p2026-dhiman', name: 'Dhiman', photo: '/players-photos/p2026-dhiman.webp' },
+  { id: 'p2026-diptiman', name: 'Diptiman', photo: '/players-photos/p2026-diptiman.webp' },
+  { id: 'p2026-joydeep', name: 'Joydeep', photo: '/players-photos/p2026-joydeep.webp' },
+  { id: 'p2026-majhi', name: 'Majhi', photo: '/players-photos/p2026-majhi.webp' },
+  { id: 'p2026-rahul', name: 'Rahul', photo: '/players-photos/p2026-rahul.webp' },
+  { id: 'p2026-sandip', name: 'Sandip', photo: '/players-photos/p2026-sandip.webp' },
+  { id: 'p2026-satwik', name: 'Satwik', photo: '/players-photos/p2026-satwik.webp' },
+  { id: 'p2026-shourya', name: 'Shourya', photo: '/players-photos/p2026-shourya.webp' },
+  { id: 'p2026-sujal', name: 'Sujal', photo: '/players-photos/p2026-sujal.webp' },
+  { id: 'p2026-supriya', name: 'Supriya', photo: '/players-photos/p2026-supriya.webp' },
+  { id: 'p2026-yashir', name: 'Yashir', photo: '/players-photos/p2026-yashir.webp' },
+];

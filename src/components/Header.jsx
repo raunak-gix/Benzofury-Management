@@ -44,6 +44,8 @@ export default function Header() {
               <div id="user-chip" className="user-chip">
                 <span id="user-avatar" className="user-avatar">U</span>
                 <span id="user-name" className="user-name">User</span>
+                <span id="user-role-badge" className="role-pill is-viewer">VIEWER</span>
+                <button id="manage-users-btn" className="manage-users-btn" type="button" title="Manage Admin & Viewer access">Users</button>
                 <button id="logout-btn" className="logout-btn" type="button" title="Save & sign out so another user can continue">Sign out</button>
               </div>
               <div className="active-formation-badge">

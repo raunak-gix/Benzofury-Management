@@ -46,6 +46,7 @@ function studioEnginePlugin() {
         "import { DEFAULT_PHASE_FORMATIONS, PHASE_LABELS, DEFAULT_COACHES_LIST } from '/src/data/coaches.js';",
         "import { POPULAR_PLAYS } from '/src/data/popularPlays.js';",
         "import { MSL_2027_GROUPS, MSL_2027_FIXTURES } from '/src/data/msl2027.js';",
+        "import { MSL_2027_SQUADS } from '/src/data/msl2027Squads.js';",
         '',
         'let __studioBooted = false;',
         'export function initStudioEngine() {',

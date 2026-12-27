@@ -18,6 +18,10 @@ import './styles/14-fullscreen-splash.css';
 import './styles/15-practice-sessions.css';
 import './styles/16-calendar.css';
 import './styles/17-notifications.css';
+import './styles/18-managers.css';
+import './styles/19-msl-squads.css';
+import './styles/20-matchday.css';
+import './styles/21-rbac.css';
 
 import App from './App.jsx';
 

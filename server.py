@@ -191,7 +191,8 @@ def init_db() -> None:
                     display_name TEXT NOT NULL,
                     password_salt TEXT NOT NULL,
                     password_hash TEXT NOT NULL,
-                    created_at TEXT NOT NULL
+                    created_at TEXT NOT NULL,
+                    role TEXT NOT NULL DEFAULT 'viewer'
                 );
 
                 CREATE TABLE IF NOT EXISTS sessions (
@@ -330,6 +331,14 @@ def init_db() -> None:
                     """,
                     (pid, short_name, full_name, primary_pos, specific_role, secondary_pos, *stats),
                 )
+            user_cols = {r["name"] for r in conn.execute("PRAGMA table_info(users)").fetchall()}
+            if "role" not in user_cols:
+                conn.execute("ALTER TABLE users ADD COLUMN role TEXT NOT NULL DEFAULT 'viewer'")
+            admin_cnt = conn.execute("SELECT COUNT(*) FROM users WHERE role = 'admin'").fetchone()[0]
+            if admin_cnt == 0:
+                first_u = conn.execute("SELECT id FROM users ORDER BY id ASC LIMIT 1").fetchone()
+                if first_u:
+                    conn.execute("UPDATE users SET role = 'admin' WHERE id = ?", (first_u["id"],))
             conn.commit()
         finally:
             conn.close()
@@ -377,10 +386,13 @@ def create_session(conn: sqlite3.Connection, user_id: int, remember: bool) -> st
 
 
 def serialize_user(row: sqlite3.Row) -> dict:
+    keys = row.keys()
+    role = row["role"] if "role" in keys and row["role"] == "admin" else "viewer"
     return {
         "id": row["id"],
         "username": row["username"],
         "displayName": row["display_name"],
+        "role": role,
         "createdAt": row["created_at"],
     }
 
@@ -793,7 +805,7 @@ class TacticalStudioHandler(BaseHTTPRequestHandler):
         clean_expired_sessions(conn)
         return conn.execute(
             """
-            SELECT u.id, u.username, u.display_name, u.created_at
+            SELECT u.id, u.username, u.display_name, u.role, u.created_at
             FROM sessions s
             JOIN users u ON u.id = s.user_id
             WHERE s.token = ?
@@ -946,12 +958,13 @@ class TacticalStudioHandler(BaseHTTPRequestHandler):
             self.wfile.write(body)
             return
 
-        if path.startswith("/players-photos/"):
-            fname = path[len("/players-photos/"):]
+        if path.startswith("/players-photos/") or path.startswith("/managers-photos/"):
+            folder = "managers-photos" if path.startswith("/managers-photos/") else "players-photos"
+            fname = path[len(f"/{folder}/"):]
             if not re.match(r"^[a-zA-Z0-9_-]+\.(?:jpg|jpeg|png|webp)$", fname):
                 self.send_json(HTTPStatus.BAD_REQUEST, {"error": "Invalid photo filename."})
                 return
-            photo_path = (DIST_DIR / "players-photos" / fname) if (DIST_DIR / "players-photos" / fname).is_file() else (PUBLIC_DIR / "players-photos" / fname)
+            photo_path = (DIST_DIR / folder / fname) if (DIST_DIR / folder / fname).is_file() else (PUBLIC_DIR / folder / fname)
             if not photo_path.is_file():
                 self.send_json(HTTPStatus.NOT_FOUND, {"error": "Photo not found."})
                 return
@@ -1101,6 +1114,25 @@ class TacticalStudioHandler(BaseHTTPRequestHandler):
                 finally:
                     conn.close()
             self.send_json(HTTPStatus.OK, {"meta": serialize_meta(row)})
+            return
+
+        if path == "/api/users":
+            with DB_LOCK:
+                conn = get_conn()
+                try:
+                    user = self.get_authenticated_user(conn)
+                    if not user:
+                        self.send_json(HTTPStatus.UNAUTHORIZED, {"error": "Authentication required."})
+                        return
+                    if user["role"] != "admin":
+                        self.send_json(HTTPStatus.FORBIDDEN, {"error": "Admin access required."})
+                        return
+                    rows = conn.execute(
+                        "SELECT id, username, display_name, role, created_at FROM users ORDER BY id ASC"
+                    ).fetchall()
+                finally:
+                    conn.close()
+            self.send_json(HTTPStatus.OK, {"users": [serialize_user(r) for r in rows]})
             return
 
         if path == "/api/log":
@@ -1319,17 +1351,19 @@ class TacticalStudioHandler(BaseHTTPRequestHandler):
                             {"error": "That username is already registered. Please sign in instead."},
                         )
                         return
+                    u_cnt = conn.execute("SELECT COUNT(*) FROM users").fetchone()[0]
+                    role = "admin" if u_cnt == 0 else "viewer"
                     cur = conn.execute(
                         """
-                        INSERT INTO users (username, display_name, password_salt, password_hash, created_at)
-                        VALUES (?, ?, ?, ?, ?)
+                        INSERT INTO users (username, display_name, password_salt, password_hash, created_at, role)
+                        VALUES (?, ?, ?, ?, ?, ?)
                         """,
-                        (display_name, display_name, salt_hex, pw_hash, now_iso),
+                        (display_name, display_name, salt_hex, pw_hash, now_iso, role),
                     )
                     user_id = cur.lastrowid
                     token = create_session(conn, user_id, remember)
                     user_row = conn.execute(
-                        "SELECT id, username, display_name, created_at FROM users WHERE id = ?",
+                        "SELECT id, username, display_name, role, created_at FROM users WHERE id = ?",
                         (user_id,),
                     ).fetchone()
                     log_auth_event(conn, user_id, display_name, "Registered account", now_iso)
@@ -1364,7 +1398,7 @@ class TacticalStudioHandler(BaseHTTPRequestHandler):
                 try:
                     row = conn.execute(
                         """
-                        SELECT id, username, display_name, password_salt, password_hash, created_at
+                        SELECT id, username, display_name, role, password_salt, password_hash, created_at
                         FROM users
                         WHERE username = ?
                         """,
@@ -1395,6 +1429,9 @@ class TacticalStudioHandler(BaseHTTPRequestHandler):
                     user = self.get_authenticated_user(conn)
                     if not user:
                         self.send_json(HTTPStatus.UNAUTHORIZED, {"error": "Authentication required."})
+                        return
+                    if user["role"] != "admin":
+                        self.send_json(HTTPStatus.FORBIDDEN, {"error": "Admin access required."})
                         return
                     actor = user["display_name"]
                 finally:
@@ -1448,6 +1485,9 @@ class TacticalStudioHandler(BaseHTTPRequestHandler):
                     user = self.get_authenticated_user(conn)
                     if not user:
                         self.send_json(HTTPStatus.UNAUTHORIZED, {"error": "Authentication required."})
+                        return
+                    if user["role"] != "admin":
+                        self.send_json(HTTPStatus.FORBIDDEN, {"error": "Admin access required."})
                         return
                     max_order = conn.execute("SELECT COALESCE(MAX(sort_order), -1) FROM coaches").fetchone()[0]
                     conn.execute(
@@ -1509,6 +1549,9 @@ class TacticalStudioHandler(BaseHTTPRequestHandler):
                     if not user:
                         self.send_json(HTTPStatus.UNAUTHORIZED, {"error": "Authentication required."})
                         return
+                    if user["role"] != "admin":
+                        self.send_json(HTTPStatus.FORBIDDEN, {"error": "Admin access required."})
+                        return
                 finally:
                     conn.close()
             action = str(data.get("action") or "").strip()
@@ -1548,6 +1591,9 @@ class TacticalStudioHandler(BaseHTTPRequestHandler):
                     user = self.get_authenticated_user(conn)
                     if not user:
                         self.send_json(HTTPStatus.UNAUTHORIZED, {"error": "Authentication required."})
+                        return
+                    if user["role"] != "admin":
+                        self.send_json(HTTPStatus.FORBIDDEN, {"error": "Admin access required."})
                         return
                 finally:
                     conn.close()
@@ -1593,6 +1639,9 @@ class TacticalStudioHandler(BaseHTTPRequestHandler):
                     user = self.get_authenticated_user(conn)
                     if not user:
                         self.send_json(HTTPStatus.UNAUTHORIZED, {"error": "Authentication required."})
+                        return
+                    if user["role"] != "admin":
+                        self.send_json(HTTPStatus.FORBIDDEN, {"error": "Admin access required."})
                         return
                     result = ai_coach.handle_ai_message(
                         conn, user, message, history=history, audio_b64=audio_b64, audio_mime=audio_mime
@@ -1642,6 +1691,9 @@ class TacticalStudioHandler(BaseHTTPRequestHandler):
                     if not user:
                         self.send_json(HTTPStatus.UNAUTHORIZED, {"error": "Authentication required."})
                         return
+                    if user["role"] != "admin":
+                        self.send_json(HTTPStatus.FORBIDDEN, {"error": "Admin access required."})
+                        return
                     result = ai_coach.generate_custom_play(conn, prompt)
                 finally:
                     conn.close()
@@ -1665,6 +1717,9 @@ class TacticalStudioHandler(BaseHTTPRequestHandler):
                     user = self.get_authenticated_user(conn)
                     if not user:
                         self.send_json(HTTPStatus.UNAUTHORIZED, {"error": "Authentication required."})
+                        return
+                    if user["role"] != "admin":
+                        self.send_json(HTTPStatus.FORBIDDEN, {"error": "Admin access required."})
                         return
                     result = ai_coach.execute_confirmed_action(conn, user, confirm_id, approve)
                     conn.commit()
@@ -1702,6 +1757,9 @@ class TacticalStudioHandler(BaseHTTPRequestHandler):
                     user = self.get_authenticated_user(conn)
                     if not user:
                         self.send_json(HTTPStatus.UNAUTHORIZED, {"error": "Authentication required."})
+                        return
+                    if user["role"] != "admin":
+                        self.send_json(HTTPStatus.FORBIDDEN, {"error": "Admin access required."})
                         return
                     max_row = conn.execute(
                         "SELECT COALESCE(MAX(sort_order), -1) AS mx, COUNT(*) AS cnt FROM practice_sessions"
@@ -1753,6 +1811,50 @@ class TacticalStudioHandler(BaseHTTPRequestHandler):
     def do_PUT(self) -> None:
         path = urlparse(self.path).path
 
+        m_role = re.match(r"^/api/users/(\d+)/role$", path)
+        if m_role:
+            target_id = int(m_role.group(1))
+            data, err = self.read_json_body()
+            if err:
+                self.send_json(err[0], {"error": err[1]})
+                return
+            next_role = data.get("role")
+            if next_role not in ("admin", "viewer"):
+                self.send_json(HTTPStatus.BAD_REQUEST, {"error": "Role must be admin or viewer."})
+                return
+            with DB_LOCK:
+                conn = get_conn()
+                try:
+                    user = self.get_authenticated_user(conn)
+                    if not user:
+                        self.send_json(HTTPStatus.UNAUTHORIZED, {"error": "Authentication required."})
+                        return
+                    if user["role"] != "admin":
+                        self.send_json(HTTPStatus.FORBIDDEN, {"error": "Admin access required."})
+                        return
+                    target = conn.execute(
+                        "SELECT id, username, display_name, role, created_at FROM users WHERE id = ?",
+                        (target_id,),
+                    ).fetchone()
+                    if not target:
+                        self.send_json(HTTPStatus.NOT_FOUND, {"error": "User not found."})
+                        return
+                    if target["role"] == "admin" and next_role == "viewer":
+                        adm_cnt = conn.execute("SELECT COUNT(*) FROM users WHERE role = 'admin'").fetchone()[0]
+                        if adm_cnt <= 1:
+                            self.send_json(HTTPStatus.BAD_REQUEST, {"error": "Cannot demote the last remaining admin."})
+                            return
+                    conn.execute("UPDATE users SET role = ? WHERE id = ?", (next_role, target_id))
+                    conn.commit()
+                    updated = conn.execute(
+                        "SELECT id, username, display_name, role, created_at FROM users WHERE id = ?",
+                        (target_id,),
+                    ).fetchone()
+                finally:
+                    conn.close()
+            self.send_json(HTTPStatus.OK, {"user": serialize_user(updated)})
+            return
+
         if path.startswith("/api/practice-sessions/"):
             sid = path[len("/api/practice-sessions/"):].strip()
             if not sid or "/" in sid or len(sid) > 48:
@@ -1770,6 +1872,9 @@ class TacticalStudioHandler(BaseHTTPRequestHandler):
                     user = self.get_authenticated_user(conn)
                     if not user:
                         self.send_json(HTTPStatus.UNAUTHORIZED, {"error": "Authentication required."})
+                        return
+                    if user["role"] != "admin":
+                        self.send_json(HTTPStatus.FORBIDDEN, {"error": "Admin access required."})
                         return
                     existing = conn.execute("SELECT * FROM practice_sessions WHERE id = ?", (sid,)).fetchone()
                     if not existing:
@@ -1838,6 +1943,9 @@ class TacticalStudioHandler(BaseHTTPRequestHandler):
                     user = self.get_authenticated_user(conn)
                     if not user:
                         self.send_json(HTTPStatus.UNAUTHORIZED, {"error": "Authentication required."})
+                        return
+                    if user["role"] != "admin":
+                        self.send_json(HTTPStatus.FORBIDDEN, {"error": "Admin access required."})
                         return
                     existing = conn.execute("SELECT * FROM coaches WHERE id = ?", (coach_id,)).fetchone()
                     if not existing:
@@ -1962,6 +2070,9 @@ class TacticalStudioHandler(BaseHTTPRequestHandler):
                     if not user:
                         self.send_json(HTTPStatus.UNAUTHORIZED, {"error": "Authentication required."})
                         return
+                    if user["role"] != "admin":
+                        self.send_json(HTTPStatus.FORBIDDEN, {"error": "Admin access required."})
+                        return
                     conn.execute(
                         """
                         INSERT INTO season_archive (season, payload_json, updated_by, updated_at)
@@ -2007,6 +2118,9 @@ class TacticalStudioHandler(BaseHTTPRequestHandler):
                     user = self.get_authenticated_user(conn)
                     if not user:
                         self.send_json(HTTPStatus.UNAUTHORIZED, {"error": "Authentication required."})
+                        return
+                    if user["role"] != "admin":
+                        self.send_json(HTTPStatus.FORBIDDEN, {"error": "Admin access required."})
                         return
                     existing = conn.execute("SELECT * FROM players WHERE id = ?", (player_id,)).fetchone()
                     if not existing:
@@ -2122,6 +2236,9 @@ class TacticalStudioHandler(BaseHTTPRequestHandler):
                 if not user:
                     self.send_json(HTTPStatus.UNAUTHORIZED, {"error": "Authentication required."})
                     return
+                if user["role"] != "admin":
+                    self.send_json(HTTPStatus.FORBIDDEN, {"error": "Admin access required."})
+                    return
                 conn.execute(
                     """
                     UPDATE board_state
@@ -2162,6 +2279,9 @@ class TacticalStudioHandler(BaseHTTPRequestHandler):
                     if not user:
                         self.send_json(HTTPStatus.UNAUTHORIZED, {"error": "Authentication required."})
                         return
+                    if user["role"] != "admin":
+                        self.send_json(HTTPStatus.FORBIDDEN, {"error": "Admin access required."})
+                        return
                     existing = conn.execute("SELECT * FROM practice_sessions WHERE id = ?", (sid,)).fetchone()
                     if not existing:
                         self.send_json(HTTPStatus.NOT_FOUND, {"error": "Practice session not found."})
@@ -2197,6 +2317,9 @@ class TacticalStudioHandler(BaseHTTPRequestHandler):
                 user = self.get_authenticated_user(conn)
                 if not user:
                     self.send_json(HTTPStatus.UNAUTHORIZED, {"error": "Authentication required."})
+                    return
+                if user["role"] != "admin":
+                    self.send_json(HTTPStatus.FORBIDDEN, {"error": "Admin access required."})
                     return
                 existing = conn.execute("SELECT * FROM coaches WHERE id = ?", (coach_id,)).fetchone()
                 if not existing:

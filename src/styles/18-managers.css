@@ -1,0 +1,178 @@
+    /* ================= MANAGERS 2027 PAGE ================= */
+    .managers-view {
+      display: none;
+      flex-direction: column;
+      gap: 16px;
+    }
+    body.page-managers .formation-strip,
+    body.page-managers .workspace,
+    body.page-managers .notes-section,
+    body.page-managers .opponent-section,
+    body.page-managers .matchday-section,
+    body.page-managers .playbook-section,
+    body.page-managers .archive-view,
+    body.page-managers .fixtures-view,
+    body.page-managers .attendance-view,
+    body.page-managers .practice-view,
+    body.page-managers .calendar-view {
+      display: none !important;
+    }
+    body.page-managers .managers-view {
+      display: flex;
+    }
+
+    .mgr-toolbar {
+      padding: 12px 16px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      flex-wrap: wrap;
+    }
+    .mgr-search {
+      flex: 1 1 220px;
+      max-width: 340px;
+      height: 36px;
+      border-radius: 10px;
+      border: 1px solid rgba(56, 189, 248, 0.28);
+      background: rgba(6, 13, 24, 0.85);
+      color: #f8fafc;
+      padding: 0 12px;
+      font-size: 12.5px;
+      outline: none;
+    }
+    .mgr-search:focus {
+      border-color: rgba(56, 189, 248, 0.72);
+      box-shadow: 0 0 0 3px rgba(14, 165, 233, 0.16);
+    }
+
+    .mgr-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(185px, 1fr));
+      gap: 14px;
+    }
+    .mgr-card {
+      position: relative;
+      display: flex;
+      flex-direction: column;
+      border-radius: 16px;
+      overflow: hidden;
+      background: linear-gradient(165deg, rgba(14, 26, 44, 0.94), rgba(6, 13, 24, 0.96));
+      border: 1px solid rgba(56, 189, 248, 0.22);
+      box-shadow: 0 12px 30px rgba(0, 0, 0, 0.34);
+      transition: transform 0.18s ease, border-color 0.18s ease, box-shadow 0.18s ease;
+    }
+    .mgr-card:hover {
+      transform: translateY(-3px);
+      border-color: rgba(56, 189, 248, 0.58);
+      box-shadow: 0 16px 36px rgba(14, 165, 233, 0.16);
+    }
+    .mgr-photo-wrap {
+      position: relative;
+      width: 100%;
+      aspect-ratio: 3 / 4;
+      background: radial-gradient(circle at 50% 28%, rgba(56, 189, 248, 0.22), rgba(7, 15, 28, 0.95) 72%);
+      overflow: hidden;
+      display: flex;
+      align-items: flex-end;
+      justify-content: center;
+    }
+    .mgr-photo {
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+      object-position: center top;
+      display: block;
+    }
+    .mgr-card-footer {
+      padding: 11px 12px;
+      border-top: 1px solid rgba(148, 163, 184, 0.14);
+      background: rgba(5, 11, 20, 0.88);
+      text-align: center;
+    }
+    .mgr-name {
+      font-family: 'Barlow Condensed', 'Inter', sans-serif;
+      font-size: 19px;
+      font-weight: 800;
+      letter-spacing: 0.03em;
+      color: #f8fafc;
+      line-height: 1.1;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+    .mgr-empty {
+      padding: 28px 16px;
+      text-align: center;
+      color: var(--text-muted);
+      font-size: 13px;
+    }
+
+    .msl27-hub-card {
+      padding: 16px 18px;
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+    }
+    .msl27-panel {
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+    }
+    .msl27-prof-filters {
+      max-width: 420px;
+    }
+    .msl27-profiles-grid {
+      display: grid !important;
+      grid-template-columns: repeat(auto-fill, minmax(245px, 1fr));
+      gap: 9px;
+      max-height: none !important;
+      overflow: visible !important;
+    }
+    .msl27-profile-editor {
+      max-width: 620px;
+      margin: 0 auto;
+      width: 100%;
+    }
+    .msl27-coach-grid {
+      display: grid !important;
+      grid-template-columns: repeat(auto-fill, minmax(195px, 1fr));
+      gap: 12px;
+    }
+
+    #archive-managers-2025,
+    #archive-players-2025,
+    #archive-managers-2026,
+    #archive-players-2026 {
+      display: none;
+    }
+    body.archive-2025 #archive-managers-2025,
+    body.archive-2025 #archive-players-2025,
+    body.archive-2026 #archive-managers-2026,
+    body.archive-2026 #archive-players-2026 {
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+    }
+    .mgr-grid-square .mgr-photo-wrap {
+      aspect-ratio: 1 / 1;
+    }
+    .mgr-grid-2026 .mgr-photo-wrap {
+      aspect-ratio: 1080 / 1280;
+    }
+
+    @media (max-width: 560px) {
+      .mgr-grid {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: 10px;
+      }
+      .mgr-name {
+        font-size: 16.5px;
+      }
+      .mgr-card-footer {
+        padding: 9px 8px;
+      }
+      .mgr-search {
+        max-width: none;
+      }
+    }

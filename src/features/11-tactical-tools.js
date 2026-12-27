@@ -134,7 +134,7 @@
 
     function applySetPiece(spKey) {
       activeSetPiece = spKey;
-      document.querySelectorAll('.sp-chip').forEach((b) => b.classList.toggle('is-active', b.dataset.sp === spKey));
+      document.querySelectorAll('.sp-chip[data-sp]').forEach((b) => b.classList.toggle('is-active', b.dataset.sp === spKey));
       if (spKey === 'open') {
         state.halfPitchMode = null;
         state.customCoords = {};
@@ -325,7 +325,16 @@
       });
     }
 
-    // -------- #5: Live Matchday Mode --------
+    // -------- #5: Live Matchday Center --------
+    let mdEventSide = 'bf';
+
+    function getMatchdayOpponentName() {
+      const md = state.matchday || {};
+      if (md.opponentName) return md.opponentName;
+      const opp = typeof getActiveOpponent === 'function' ? getActiveOpponent() : null;
+      return opp ? opp.name : 'Opponent';
+    }
+
     function formatMatchClock(sec) {
       const s = Math.max(0, Math.floor(sec || 0));
       const mm = String(Math.floor(s / 60)).padStart(2, '0');
@@ -337,8 +346,25 @@
       const pSel = document.getElementById('md-player-select');
       const sSel = document.getElementById('md-sub-select');
       if (!pSel || !sSel) return;
-      const all = [...DEFAULT_STARTING_XI, ...DEFAULT_SUBSTITUTES];
-      const fill = (sel, firstLabel) => {
+      const oppName = getMatchdayOpponentName();
+      let primaryList;
+      if (mdEventSide === 'opp') {
+        const oppObj = (typeof MSL_2027_SQUADS !== 'undefined' ? MSL_2027_SQUADS : []).find(
+          (t) => t.name.toLowerCase() === oppName.toLowerCase(),
+        );
+        primaryList = oppObj
+          ? oppObj.players.map((p) => ({ name: p.name, label: `${p.name}${p.role ? ' (' + p.role + ')' : ''}` }))
+          : [{ name: `${oppName} Player`, label: `${oppName} Player` }];
+      } else {
+        primaryList = [...DEFAULT_STARTING_XI, ...DEFAULT_SUBSTITUTES].map((p) => ({
+          name: p.name,
+          label: `${p.name} (${p.pos})`,
+        }));
+      }
+      const p1Label = document.getElementById('md-p1-label');
+      if (p1Label) p1Label.textContent = mdEventSide === 'opp' ? `${oppName} Player` : 'Player / Scorer / Off';
+
+      const fill = (sel, items, firstLabel) => {
         const prev = sel.value;
         sel.innerHTML = '';
         if (firstLabel) {
@@ -347,23 +373,30 @@
           opt.textContent = firstLabel;
           sel.appendChild(opt);
         }
-        all.forEach((p) => {
+        items.forEach((p) => {
           const opt = document.createElement('option');
           opt.value = p.name;
-          opt.textContent = `${p.name} (${p.pos})`;
+          opt.textContent = p.label;
           sel.appendChild(opt);
         });
-        if (prev) sel.value = prev;
+        if (prev && [...sel.options].some((o) => o.value === prev)) sel.value = prev;
       };
-      fill(pSel, '');
-      fill(sSel, '— Assist / Sub On (Optional) —');
+      fill(pSel, primaryList, mdEventSide === 'opp' ? `— ${oppName} (Any) —` : '');
+      fill(sSel, primaryList, '— Assist / Sub On (Optional) —');
     }
 
     function renderMatchday() {
       const md = state.matchday || createDefaultMatchday();
-      const opp = getActiveOpponent();
+      const oppName = getMatchdayOpponentName();
       const oppNameEl = document.getElementById('md-opp-name');
-      if (oppNameEl) oppNameEl.textContent = opp ? opp.name : 'Opponent';
+      if (oppNameEl) oppNameEl.textContent = oppName;
+      const oppSel = document.getElementById('md-opp-select');
+      if (oppSel && [...oppSel.options].some((o) => o.value === oppName)) oppSel.value = oppName;
+      const venueInp = document.getElementById('md-venue-input');
+      if (venueInp && document.activeElement !== venueInp) venueInp.value = md.venue || '';
+      const notesInp = document.getElementById('md-notes-input');
+      if (notesInp && document.activeElement !== notesInp) notesInp.value = md.notes || '';
+
       const bfSc = document.getElementById('md-bf-score');
       const oppSc = document.getElementById('md-opp-score');
       if (bfSc) bfSc.textContent = md.bfScore || 0;
@@ -371,36 +404,73 @@
       const clk = document.getElementById('md-clock');
       if (clk) clk.textContent = formatMatchClock(md.elapsedSec);
       const pill = document.getElementById('md-period-pill');
-      if (pill) pill.textContent = MD_PERIODS[md.periodIdx || 0] || 'Pre-Match';
+      const pIdx = md.periodIdx || 0;
+      if (pill) pill.textContent = MD_PERIODS[pIdx] || 'Pre-Match';
+      document.querySelectorAll('#md-period-pills .mdv-ppill').forEach((b) => {
+        b.classList.toggle('is-active', Number(b.dataset.periodIdx) === pIdx);
+      });
+      document.getElementById('md-live-dot')?.classList.toggle('is-live', Boolean(mdClockTimer));
+      document.getElementById('md-side-bf')?.classList.toggle('is-active', mdEventSide === 'bf');
+      document.getElementById('md-side-opp')?.classList.toggle('is-active', mdEventSide === 'opp');
+
+      const navBadge = document.getElementById('nav-matchday-badge');
+      if (navBadge) {
+        navBadge.textContent = mdClockTimer ? `${md.bfScore || 0}-${md.oppScore || 0} LIVE` : 'Live';
+      }
+
+      const evs = Array.isArray(md.events) ? md.events : [];
+      const bfEvs = evs.filter((e) => e.side !== 'opp');
+      const setTxt = (id, v) => { const el = document.getElementById(id); if (el) el.textContent = String(v); };
+      setTxt('md-stat-goals', md.bfScore || 0);
+      setTxt('md-stat-saves', bfEvs.filter((e) => e.type === 'SAVE').length);
+      setTxt('md-stat-yc', evs.filter((e) => e.type === 'YELLOW').length);
+      setTxt('md-stat-rc', evs.filter((e) => e.type === 'RED').length);
+      setTxt('md-stat-subs', evs.filter((e) => e.type === 'SUB').length);
+      setTxt('md-events-count', `${evs.length} Event${evs.length === 1 ? '' : 's'}`);
+
       const feed = document.getElementById('md-feed');
       if (!feed) return;
       feed.innerHTML = '';
-      if (!md.events || md.events.length === 0) {
+      if (evs.length === 0) {
         const li = document.createElement('li');
-        li.className = 'md-feed-item';
+        li.className = 'mdv-feed-item';
         li.style.color = 'var(--text-muted)';
-        li.textContent = 'No match events logged yet. Start the clock and tap Goal / Assist / YC / RC / Sub.';
+        li.style.fontSize = '12px';
+        li.textContent = 'No match events logged yet. Start the clock and tap Goal / Save / Card / Sub / Corner.';
         feed.appendChild(li);
         return;
       }
-      md.events.forEach((ev, idx) => {
+      evs.forEach((ev, idx) => {
         const li = document.createElement('li');
-        li.className = 'md-feed-item';
+        li.className = `mdv-feed-item ev-${ev.type || 'EVENT'}${ev.side === 'opp' ? ' is-opp' : ''}`;
         const left = document.createElement('div');
-        left.style.cssText = 'display:flex;align-items:center;gap:8px;min-width:0;';
+        left.style.cssText = 'display:flex;align-items:center;gap:10px;min-width:0;';
         const min = document.createElement('span');
-        min.className = 'md-feed-min';
+        min.className = 'mdv-feed-min';
         min.textContent = `${ev.minute}'`;
-        const desc = document.createElement('span');
+        const col = document.createElement('div');
+        col.style.minWidth = '0';
+        const desc = document.createElement('div');
+        desc.className = 'mdv-feed-text';
         desc.textContent = ev.text;
+        const sub = document.createElement('div');
+        sub.className = 'mdv-feed-sub';
+        sub.textContent = ev.side === 'opp' ? oppName : 'Benzofury FC';
+        col.appendChild(desc);
+        col.appendChild(sub);
         left.appendChild(min);
-        left.appendChild(desc);
+        left.appendChild(col);
         const del = document.createElement('button');
         del.type = 'button';
         del.className = 'tool-btn';
-        del.style.cssText = 'height:22px;padding:0 7px;font-size:11px;';
+        del.style.cssText = 'height:24px;padding:0 8px;font-size:11px;';
         del.textContent = '\u00d7';
+        del.title = 'Remove event';
         del.addEventListener('click', () => {
+          if (ev.type === 'GOAL') {
+            if (ev.side === 'opp') md.oppScore = Math.max(0, (md.oppScore || 0) - 1);
+            else md.bfScore = Math.max(0, (md.bfScore || 0) - 1);
+          }
           md.events.splice(idx, 1);
           renderMatchday();
           saveToStorage(false, 'Removed matchday event');
@@ -408,6 +478,201 @@
         li.appendChild(left);
         li.appendChild(del);
         feed.appendChild(li);
+      });
+      if (typeof renderMatchdayHistory === 'function') renderMatchdayHistory();
+    }
+
+    function ensureMatchHistory() {
+      if (!Array.isArray(state.matchHistory)) state.matchHistory = [];
+      return state.matchHistory;
+    }
+
+    function buildMatchReportText(rec) {
+      const lines = [
+        `\u26BD *BENZOFURY FC ${rec.bfScore || 0} - ${rec.oppScore || 0} ${rec.opponent || 'Opponent'}* (${rec.result || 'FT'})`,
+        `${rec.date || ''}${rec.venue ? ' \u2022 ' + rec.venue : ''} \u2022 ${formatMatchClock(rec.elapsedSec || 0)}`,
+      ];
+      const evs = (rec.events || []).slice().reverse();
+      if (evs.length > 0) {
+        lines.push('', ...evs.map((e) => `${e.minute}' ${e.text}`));
+      }
+      if (rec.notes) lines.push('', `Notes: ${rec.notes}`);
+      return lines.join('\n');
+    }
+
+    const mdHistExpanded = {};
+
+    function renderMatchdayHistory() {
+      const list = document.getElementById('md-history-list');
+      if (!list) return;
+      const hist = ensureMatchHistory();
+
+      let w = 0, d = 0, l = 0, gf = 0, ga = 0;
+      hist.forEach((m) => {
+        const bf = Number(m.bfScore) || 0;
+        const op = Number(m.oppScore) || 0;
+        gf += bf; ga += op;
+        if (bf > op) w++;
+        else if (bf < op) l++;
+        else d++;
+      });
+      const gd = gf - ga;
+      const setT = (id, v) => { const el = document.getElementById(id); if (el) el.textContent = String(v); };
+      setT('md-history-count', `${hist.length} Match${hist.length === 1 ? '' : 'es'}`);
+      setT('md-hist-p', hist.length);
+      setT('md-hist-w', w);
+      setT('md-hist-d', d);
+      setT('md-hist-l', l);
+      setT('md-hist-gf', gf);
+      setT('md-hist-ga', ga);
+      setT('md-hist-gd', gd > 0 ? `+${gd}` : gd);
+
+      list.innerHTML = '';
+      if (hist.length === 0) {
+        const empty = document.createElement('div');
+        empty.className = 'ps-note-read is-empty';
+        empty.style.padding = '10px 4px';
+        empty.textContent = 'No logged matches yet. Track a match above and tap "Finish & Log Match (Start Fresh)" when done!';
+        list.appendChild(empty);
+        return;
+      }
+
+      hist.forEach((rec, idx) => {
+        const bf = Number(rec.bfScore) || 0;
+        const op = Number(rec.oppScore) || 0;
+        const resLabel = bf > op ? 'WIN' : bf < op ? 'LOSS' : 'DRAW';
+        const isOpen = Boolean(mdHistExpanded[rec.id]);
+
+        const card = document.createElement('div');
+        card.className = `mdv-hist-item res-${resLabel}`;
+
+        const top = document.createElement('div');
+        top.className = 'mdv-hist-top';
+        const left = document.createElement('div');
+        left.style.cssText = 'display:flex;align-items:center;gap:9px;flex-wrap:wrap;';
+        const badge = document.createElement('span');
+        badge.className = `mdv-res-badge res-${resLabel}`;
+        badge.textContent = resLabel;
+        const score = document.createElement('span');
+        score.className = 'mdv-hist-score';
+        score.textContent = `Benzofury FC ${bf} – ${op} ${rec.opponent || 'Opponent'}`;
+        left.appendChild(badge);
+        left.appendChild(score);
+
+        const acts = document.createElement('div');
+        acts.className = 'mdv-hist-actions';
+
+        const toggleBtn = document.createElement('button');
+        toggleBtn.type = 'button';
+        toggleBtn.className = 'tool-btn';
+        toggleBtn.style.cssText = 'height:26px;padding:0 9px;font-size:11px;';
+        toggleBtn.textContent = isOpen ? 'Hide Timeline' : 'View Timeline';
+        toggleBtn.addEventListener('click', () => {
+          mdHistExpanded[rec.id] = !mdHistExpanded[rec.id];
+          renderMatchdayHistory();
+        });
+
+        const waBtn = document.createElement('button');
+        waBtn.type = 'button';
+        waBtn.className = 'tool-btn wa-remind-trigger';
+        waBtn.style.cssText = 'height:26px;padding:0 9px;font-size:11px;';
+        waBtn.textContent = 'Copy WA';
+        waBtn.addEventListener('click', async () => {
+          try {
+            await navigator.clipboard.writeText(buildMatchReportText({ ...rec, result: resLabel }));
+            showToast('Match report copied for WhatsApp!');
+          } catch (e) {
+            showToast('Could not copy automatically.');
+          }
+        });
+
+        const loadBtn = document.createElement('button');
+        loadBtn.type = 'button';
+        loadBtn.className = 'tool-btn';
+        loadBtn.style.cssText = 'height:26px;padding:0 9px;font-size:11px;';
+        loadBtn.textContent = 'Load Back';
+        loadBtn.addEventListener('click', () => {
+          if (!window.confirm(`Load "${rec.opponent}" (${bf}-${op}) back into the live board?`)) return;
+          if (mdClockTimer) { clearInterval(mdClockTimer); mdClockTimer = null; }
+          state.matchday = {
+            bfScore: bf,
+            oppScore: op,
+            elapsedSec: rec.elapsedSec || 0,
+            periodIdx: rec.periodIdx != null ? rec.periodIdx : 4,
+            opponentName: rec.opponent || '',
+            venue: rec.venue || '',
+            notes: rec.notes || '',
+            events: Array.isArray(rec.events) ? rec.events.map((e) => ({ ...e })) : [],
+          };
+          const sb = document.getElementById('md-start-btn');
+          if (sb) sb.innerHTML = '&#9654; Start';
+          populateMatchdayPlayers();
+          renderMatchday();
+          saveToStorage(false, `Loaded match vs ${rec.opponent}`);
+          window.scrollTo({ top: 0, behavior: 'smooth' });
+          showToast(`Loaded match vs ${rec.opponent}`);
+        });
+
+        const delBtn = document.createElement('button');
+        delBtn.type = 'button';
+        delBtn.className = 'tool-btn ps-danger-btn';
+        delBtn.style.cssText = 'height:26px;padding:0 9px;font-size:11px;';
+        delBtn.textContent = 'Delete';
+        delBtn.addEventListener('click', () => {
+          if (!window.confirm(`Delete logged match vs ${rec.opponent || 'Opponent'} (${bf}-${op})?`)) return;
+          hist.splice(idx, 1);
+          renderMatchdayHistory();
+          saveToStorage(false, `Deleted logged match vs ${rec.opponent || 'Opponent'}`);
+          showToast('Deleted logged match');
+        });
+
+        acts.appendChild(toggleBtn);
+        acts.appendChild(waBtn);
+        acts.appendChild(loadBtn);
+        acts.appendChild(delBtn);
+        top.appendChild(left);
+        top.appendChild(acts);
+
+        const meta = document.createElement('div');
+        meta.className = 'mdv-hist-meta';
+        const bits = [rec.date || 'Logged'];
+        if (rec.venue) bits.push(rec.venue);
+        bits.push(`Clock: ${formatMatchClock(rec.elapsedSec || 0)}`);
+        bits.push(`${(rec.events || []).length} events`);
+        meta.textContent = bits.join(' \u2022 ');
+
+        card.appendChild(top);
+        card.appendChild(meta);
+
+        if (isOpen) {
+          const det = document.createElement('div');
+          det.className = 'mdv-hist-details';
+          const evs = (rec.events || []).slice().reverse();
+          if (evs.length === 0) {
+            const emptyEv = document.createElement('div');
+            emptyEv.style.color = 'var(--text-muted)';
+            emptyEv.textContent = 'No events recorded for this match.';
+            det.appendChild(emptyEv);
+          } else {
+            evs.forEach((e) => {
+              const row = document.createElement('div');
+              row.innerHTML = `<strong style="color:#38bdf8;margin-right:6px;">${e.minute}'</strong>`;
+              const txt = document.createElement('span');
+              txt.textContent = e.text;
+              row.appendChild(txt);
+              det.appendChild(row);
+            });
+          }
+          if (rec.notes) {
+            const nt = document.createElement('div');
+            nt.style.cssText = 'margin-top:4px;padding-top:6px;border-top:1px dashed rgba(148,163,184,0.2);color:#e2e8f0;white-space:pre-wrap;';
+            nt.textContent = `Notes: ${rec.notes}`;
+            det.appendChild(nt);
+          }
+          card.appendChild(det);
+        }
+
+        list.appendChild(card);
       });
     }
 
@@ -417,6 +682,7 @@
         clearInterval(mdClockTimer);
         mdClockTimer = null;
         if (btn) btn.innerHTML = '&#9654; Resume';
+        renderMatchday();
         saveToStorage(false, 'Paused match clock');
         return;
       }
@@ -640,7 +906,7 @@
       }
       bindBallDrag();
       renderBallPosition();
-      document.querySelectorAll('.sp-chip').forEach((btn) => {
+      document.querySelectorAll('.sp-chip[data-sp]').forEach((btn) => {
         btn.addEventListener('click', () => applySetPiece(btn.dataset.sp));
       });
 
@@ -697,6 +963,50 @@
         renderMatchday();
         saveToStorage(false, 'Updated live match score');
       };
+      document.getElementById('md-opp-select')?.addEventListener('change', (e) => {
+        state.matchday.opponentName = e.target.value;
+        populateMatchdayPlayers();
+        renderMatchday();
+        saveToStorage(false, `Set matchday opponent: ${e.target.value}`);
+      });
+      let mdMetaTimer = null;
+      document.getElementById('md-venue-input')?.addEventListener('input', (e) => {
+        state.matchday.venue = e.target.value;
+        clearTimeout(mdMetaTimer);
+        mdMetaTimer = setTimeout(() => saveToStorage(true, 'Updated matchday venue'), 500);
+      });
+      document.getElementById('md-notes-input')?.addEventListener('input', (e) => {
+        state.matchday.notes = e.target.value;
+        clearTimeout(mdMetaTimer);
+        mdMetaTimer = setTimeout(() => saveToStorage(true, 'Updated touchline notes'), 500);
+      });
+      document.getElementById('md-plus1-btn')?.addEventListener('click', () => {
+        state.matchday.elapsedSec = (state.matchday.elapsedSec || 0) + 60;
+        renderMatchday();
+        saveToStorage(false, 'Adjusted match clock +1m');
+      });
+      document.getElementById('md-plus5-btn')?.addEventListener('click', () => {
+        state.matchday.elapsedSec = (state.matchday.elapsedSec || 0) + 300;
+        renderMatchday();
+        saveToStorage(false, 'Adjusted match clock +5m');
+      });
+      document.querySelectorAll('#md-period-pills .mdv-ppill').forEach((b) => {
+        b.addEventListener('click', () => {
+          state.matchday.periodIdx = Number(b.dataset.periodIdx) || 0;
+          renderMatchday();
+          saveToStorage(false, `Match period: ${MD_PERIODS[state.matchday.periodIdx]}`);
+        });
+      });
+      document.getElementById('md-side-bf')?.addEventListener('click', () => {
+        mdEventSide = 'bf';
+        populateMatchdayPlayers();
+        renderMatchday();
+      });
+      document.getElementById('md-side-opp')?.addEventListener('click', () => {
+        mdEventSide = 'opp';
+        populateMatchdayPlayers();
+        renderMatchday();
+      });
       document.getElementById('md-bf-plus')?.addEventListener('click', () => bumpScore('bfScore', 1));
       document.getElementById('md-bf-minus')?.addEventListener('click', () => bumpScore('bfScore', -1));
       document.getElementById('md-opp-plus')?.addEventListener('click', () => bumpScore('oppScore', 1));
@@ -704,15 +1014,23 @@
       document.querySelectorAll('.md-ev-btn').forEach((btn) => {
         btn.addEventListener('click', () => {
           const evType = btn.dataset.ev;
-          const p1 = document.getElementById('md-player-select').value;
+          const oppName = getMatchdayOpponentName();
+          const p1 = document.getElementById('md-player-select').value || (mdEventSide === 'opp' ? oppName : 'Player');
           const p2 = document.getElementById('md-sub-select').value;
           const minute = Math.max(1, Math.floor((state.matchday.elapsedSec || 0) / 60) + 1);
           let text = '';
           if (evType === 'GOAL') {
-            state.matchday.bfScore = (state.matchday.bfScore || 0) + 1;
-            text = `GOAL — ${p1}${p2 ? ` (Assist: ${p2})` : ''}`;
-          } else if (evType === 'ASSIST') {
-            text = `Assist — ${p1}`;
+            if (mdEventSide === 'opp') {
+              state.matchday.oppScore = (state.matchday.oppScore || 0) + 1;
+              text = `\u26BD GOAL — ${p1}${p2 ? ` (Assist: ${p2})` : ''}`;
+            } else {
+              state.matchday.bfScore = (state.matchday.bfScore || 0) + 1;
+              text = `\u26BD GOAL — ${p1}${p2 ? ` (Assist: ${p2})` : ''}`;
+            }
+          } else if (evType === 'SAVE') {
+            text = `Save — ${p1}`;
+          } else if (evType === 'CORNER') {
+            text = `Corner — ${mdEventSide === 'opp' ? oppName : 'Benzofury FC'}`;
           } else if (evType === 'YELLOW') {
             text = `Yellow Card — ${p1}`;
           } else if (evType === 'RED') {
@@ -721,18 +1039,80 @@
             text = `Sub — OFF: ${p1}${p2 ? ` / ON: ${p2}` : ''}`;
           }
           if (!Array.isArray(state.matchday.events)) state.matchday.events = [];
-          state.matchday.events.unshift({ minute, type: evType, text });
+          state.matchday.events.unshift({ minute, type: evType, side: mdEventSide, text });
           renderMatchday();
           saveToStorage(false, `Logged ${evType}: ${p1}`);
           showToast(text);
         });
       });
-      document.getElementById('md-save-notes-btn')?.addEventListener('click', () => {
-        const opp = getActiveOpponent()?.name || 'Opponent';
+      document.getElementById('md-finish-log-btn')?.addEventListener('click', () => {
+        const md = state.matchday || createDefaultMatchday();
+        const opp = getMatchdayOpponentName();
+        const bf = Number(md.bfScore) || 0;
+        const op = Number(md.oppScore) || 0;
+        const evs = Array.isArray(md.events) ? md.events : [];
+        const hasActivity = bf > 0 || op > 0 || evs.length > 0 || (md.elapsedSec || 0) > 0 || (md.notes || '').trim();
+        if (!hasActivity) {
+          showToast('Track a score, clock, or event before logging a match.');
+          return;
+        }
+        const resLabel = bf > op ? 'WIN' : bf < op ? 'LOSS' : 'DRAW';
+        const todayStr = new Date().toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' });
+        const rec = {
+          id: `mh-${Date.now()}`,
+          date: todayStr,
+          savedAt: new Date().toISOString(),
+          opponent: opp,
+          venue: (md.venue || '').trim(),
+          bfScore: bf,
+          oppScore: op,
+          result: resLabel,
+          elapsedSec: md.elapsedSec || 0,
+          periodIdx: md.periodIdx != null ? md.periodIdx : 4,
+          notes: (md.notes || '').trim(),
+          events: evs.map((e) => ({ ...e })),
+        };
+        const hist = ensureMatchHistory();
+        hist.unshift(rec);
+        mdHistExpanded[rec.id] = true;
+
+        if (mdClockTimer) { clearInterval(mdClockTimer); mdClockTimer = null; }
+        state.matchday = createDefaultMatchday();
+        state.matchday.opponentName = opp;
+        state.matchday.venue = '';
+        state.matchday.notes = '';
+        const sb = document.getElementById('md-start-btn');
+        if (sb) sb.innerHTML = '&#9654; Start';
+        renderMatchday();
+        saveToStorage(false, `Logged match vs ${opp} (${bf}-${op})`);
+        showToast(`Logged vs ${opp} (${bf}-${op}) — ready for next match!`);
+      });
+      document.getElementById('md-copy-wa-btn')?.addEventListener('click', async () => {
+        const opp = getMatchdayOpponentName();
         const md = state.matchday || createDefaultMatchday();
         const lines = [
-          `LIVE MATCH REPORT: Benzofury FC ${md.bfScore}-${md.oppScore} ${opp} (${MD_PERIODS[md.periodIdx || 0]})`,
+          `\u26BD *BENZOFURY FC ${md.bfScore || 0} - ${md.oppScore || 0} ${opp}*`,
+          `Status: ${MD_PERIODS[md.periodIdx || 0]}${md.venue ? ' \u2022 ' + md.venue : ''} (${formatMatchClock(md.elapsedSec)})`,
+        ];
+        const keyEvs = (md.events || []).slice().reverse();
+        if (keyEvs.length > 0) {
+          lines.push('', ...keyEvs.map((e) => `${e.minute}' ${e.text}`));
+        }
+        if (md.notes) lines.push('', `Notes: ${md.notes}`);
+        try {
+          await navigator.clipboard.writeText(lines.join('\n'));
+          showToast('Live Matchday report copied for WhatsApp!');
+        } catch (e) {
+          showToast('Could not copy automatically.');
+        }
+      });
+      document.getElementById('md-save-notes-btn')?.addEventListener('click', () => {
+        const opp = getMatchdayOpponentName();
+        const md = state.matchday || createDefaultMatchday();
+        const lines = [
+          `LIVE MATCH REPORT: Benzofury FC ${md.bfScore}-${md.oppScore} ${opp} (${MD_PERIODS[md.periodIdx || 0]}${md.venue ? ' • ' + md.venue : ''})`,
           ...(md.events || []).slice().reverse().map((e) => `${e.minute}' ${e.text}`),
+          ...(md.notes ? [`Notes: ${md.notes}`] : []),
         ].join('\n');
         const prev = (state.notesByFormation[state.activeFormationId] || '').trim();
         state.notesByFormation[state.activeFormationId] = prev ? `${prev}\n\n${lines}` : lines;

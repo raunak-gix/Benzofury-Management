@@ -324,10 +324,12 @@
     }
 
     function openProfileTabAndEdit(playerId) {
-      document.querySelectorAll('.panel-tab').forEach((t) => t.classList.toggle('is-active', t.dataset.tab === 'profiles'));
-      document.querySelectorAll('.panel-body').forEach((b) => b.classList.toggle('is-active', b.id === 'tab-profiles'));
-      saveUiView({ page: 'studio', tab: 'profiles', profileId: playerId });
+      if (typeof switchPage === 'function') switchPage('managers');
+      saveUiView({ page: 'managers', profileId: playerId });
       openProfileEditor(playerId, true);
+      setTimeout(() => {
+        document.getElementById('tab-profiles')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      }, 60);
     }
 
     function updateProfileEditorLiveMetrics() {
@@ -407,7 +409,7 @@
       const prof = getPlayerProfile(playerId);
       if (!prof) return;
       editingPlayerId = playerId;
-      if (!skipSave) saveUiView({ page: 'studio', tab: 'profiles', profileId: playerId });
+      if (!skipSave) saveUiView({ page: 'managers', tab: 'profiles', profileId: playerId });
       document.getElementById('profiles-list-view').style.display = 'none';
       document.getElementById('profile-editor').classList.add('is-visible');
 
@@ -543,6 +545,7 @@
 
     async function saveProfileToDatabase(e) {
       e.preventDefault();
+      if (!isAdminUser()) return;
       if (!editingPlayerId) return;
       const numRaw = document.getElementById('prof-jersey-num').value.trim();
       const payload = {

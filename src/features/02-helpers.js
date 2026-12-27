@@ -150,6 +150,7 @@
         tournament2027: state.tournament2027 || null,
         attendance: state.attendance || null,
         matchday: state.matchday || null,
+        matchHistory: Array.isArray(state.matchHistory) ? state.matchHistory : [],
         calendar: state.calendar || null,
       };
     }
@@ -249,6 +250,9 @@
       }
       if (parsed.matchday && typeof parsed.matchday === 'object') {
         state.matchday = { ...createDefaultMatchday(), ...parsed.matchday };
+      }
+      if (Array.isArray(parsed.matchHistory)) {
+        state.matchHistory = parsed.matchHistory;
       }
       if (parsed.calendar && typeof parsed.calendar === 'object') {
         state.calendar = {
@@ -421,7 +425,7 @@
     }
 
     async function persistToServerNow(explicitAction = null) {
-      if (!authState.usingServer || !authState.user) return;
+      if (!authState.usingServer || !authState.user || !isAdminUser()) return;
       clearTimeout(saveTimer);
       saveTimer = null;
       const actionText = explicitAction || authState.pendingAction || 'Updated tactical board';
@@ -472,7 +476,7 @@
         saveToLocalStorageOnly();
         return;
       }
-      if (!authState.user) return;
+      if (!authState.user || !isAdminUser()) return;
       if (action) authState.pendingAction = action;
       authState.dirty = true;
       updateSyncPill('saving');
@@ -516,7 +520,7 @@
 
     let liveMoveLastSent = 0;
     function sendLiveMove(kind, id, x, y, teamId = '') {
-      if (!authState.usingServer || !authState.user) return;
+      if (!authState.usingServer || !authState.user || !isAdminUser()) return;
       const now = performance.now();
       if (now - liveMoveLastSent < 33) return; // ~30 fps lightweight relay
       liveMoveLastSent = now;
@@ -915,6 +919,30 @@
       await fetchEditLog();
     }
 
+    const VIEWER_ALLOWED_PAGES = new Set(['fixtures', 'managers', '2026', '2025', 'teams', 'calendar', 'practice']);
+
+    function isAdminUser() {
+      return Boolean(authState.user && authState.user.role === 'admin');
+    }
+
+    function applyRoleUI() {
+      const hasUser = Boolean(authState.user);
+      const admin = isAdminUser();
+      document.body.classList.toggle('role-admin', hasUser && admin);
+      document.body.classList.toggle('role-viewer', hasUser && !admin);
+
+      const badge = document.getElementById('user-role-badge');
+      if (badge) {
+        badge.textContent = admin ? 'ADMIN' : 'VIEWER';
+        badge.classList.toggle('is-admin', admin);
+        badge.classList.toggle('is-viewer', !admin);
+      }
+
+      if (hasUser && !admin && !VIEWER_ALLOWED_PAGES.has(activePage)) {
+        if (typeof switchPage === 'function') switchPage('fixtures', true);
+      }
+    }
+
     function updateUserHeader() {
       const chip = document.getElementById('user-chip');
       const avatar = document.getElementById('user-avatar');
@@ -927,7 +955,134 @@
       } else {
         chip.classList.remove('is-visible');
       }
+      applyRoleUI();
       updateSyncPill('idle');
+    }
+
+    function setUsersModalError(msg = '') {
+      const el = document.getElementById('users-modal-error');
+      if (!el) return;
+      el.textContent = msg;
+      el.classList.toggle('is-visible', Boolean(msg));
+    }
+
+    function renderUsersModalList(users = []) {
+      const list = document.getElementById('users-modal-list');
+      if (!list) return;
+      list.innerHTML = '';
+      if (!users.length) {
+        const empty = document.createElement('div');
+        empty.className = 'users-modal-empty';
+        empty.textContent = 'No registered accounts found.';
+        list.appendChild(empty);
+        return;
+      }
+      const adminCount = users.filter((u) => u.role === 'admin').length;
+      users.forEach((u) => {
+        const row = document.createElement('div');
+        row.className = 'user-role-row';
+
+        const meta = document.createElement('div');
+        meta.className = 'user-role-meta';
+        const av = document.createElement('div');
+        av.className = 'user-role-avatar';
+        av.textContent = (u.displayName || u.username || 'U').trim().charAt(0).toUpperCase() || 'U';
+        const info = document.createElement('div');
+        info.className = 'user-role-info';
+        const nm = document.createElement('div');
+        nm.className = 'user-role-name';
+        const isMe = authState.user && authState.user.id === u.id;
+        nm.textContent = `${u.displayName || u.username}${isMe ? ' (You)' : ''}`;
+        const sub = document.createElement('div');
+        sub.className = 'user-role-sub';
+        sub.textContent = u.role === 'admin' ? 'Full editing access' : 'Read-only (7 public sections)';
+        info.appendChild(nm);
+        info.appendChild(sub);
+        meta.appendChild(av);
+        meta.appendChild(info);
+
+        const acts = document.createElement('div');
+        acts.className = 'user-role-actions';
+        const pill = document.createElement('span');
+        pill.className = `role-pill ${u.role === 'admin' ? 'is-admin' : 'is-viewer'}`;
+        pill.textContent = u.role === 'admin' ? 'ADMIN' : 'VIEWER';
+
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = 'tool-btn';
+        btn.style.cssText = 'height:28px;padding:0 10px;font-size:11px;white-space:nowrap;';
+        const nextRole = u.role === 'admin' ? 'viewer' : 'admin';
+        btn.textContent = nextRole === 'admin' ? 'Make Admin' : 'Set Viewer';
+        if (u.role === 'admin' && adminCount <= 1) {
+          btn.disabled = true;
+          btn.title = 'At least one admin must remain';
+        }
+        btn.addEventListener('click', async () => {
+          btn.disabled = true;
+          setUsersModalError('');
+          try {
+            const res = await fetch(`/api/users/${u.id}/role`, {
+              method: 'PUT',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({ role: nextRole }),
+            });
+            const data = await res.json();
+            if (!res.ok) throw new Error(data.error || 'Could not update role.');
+            if (isMe && data.user) {
+              authState.user = data.user;
+              updateUserHeader();
+              if (nextRole !== 'admin') {
+                document.getElementById('users-modal')?.classList.remove('is-open');
+                showToast('You switched to Viewer mode (read-only).');
+                return;
+              }
+            }
+            showToast(`${u.displayName || u.username} is now ${nextRole.toUpperCase()}.`);
+            await openUsersModal();
+          } catch (err) {
+            setUsersModalError(err.message || 'Could not update role.');
+            btn.disabled = false;
+          }
+        });
+
+        acts.appendChild(pill);
+        acts.appendChild(btn);
+        row.appendChild(meta);
+        row.appendChild(acts);
+        list.appendChild(row);
+      });
+    }
+
+    async function openUsersModal() {
+      if (!isAdminUser()) return;
+      const modal = document.getElementById('users-modal');
+      if (!modal) return;
+      modal.classList.add('is-open');
+      setUsersModalError('');
+      const list = document.getElementById('users-modal-list');
+      if (list) list.innerHTML = '<div class="users-modal-empty">Loading accounts...</div>';
+      try {
+        const res = await fetch('/api/users', { cache: 'no-store' });
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.error || 'Could not load accounts.');
+        renderUsersModalList(Array.isArray(data.users) ? data.users : []);
+      } catch (err) {
+        setUsersModalError(err.message || 'Could not load accounts.');
+        if (list) list.innerHTML = '';
+      }
+    }
+
+    function bindUsersModal() {
+      const openBtn = document.getElementById('manage-users-btn');
+      const modal = document.getElementById('users-modal');
+      const closeBtn = document.getElementById('users-modal-close');
+      if (openBtn) openBtn.addEventListener('click', openUsersModal);
+      if (closeBtn && modal) closeBtn.addEventListener('click', () => modal.classList.remove('is-open'));
+      if (modal) {
+        modal.addEventListener('click', (e) => {
+          if (e.target === modal) modal.classList.remove('is-open');
+        });
+      }
     }
 
     function setAuthError(msg = '') {
@@ -1017,6 +1172,7 @@
         hideAuthOverlay();
         await loadSharedStateFromServer(false);
         restoreUiView();
+        applyRoleUI();
         startMetaPolling();
       } catch (err) {
         setAuthError(err.message || 'Authentication failed.');
@@ -1059,6 +1215,7 @@
       document.getElementById('load-remote-btn').addEventListener('click', () => {
         loadSharedStateFromServer(true);
       });
+      bindUsersModal();
     }
 
     async function initAuthAndApp() {
@@ -1086,6 +1243,7 @@
           hideAuthOverlay();
           await loadSharedStateFromServer(false);
           restoreUiView();
+          applyRoleUI();
           startMetaPolling();
         } else {
           setAuthMode(authState.hasUsers ? 'login' : 'register');

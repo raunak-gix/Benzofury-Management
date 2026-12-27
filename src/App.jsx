@@ -8,13 +8,14 @@ import FormationRail from './components/FormationRail.jsx';
 import PitchPanel from './components/PitchPanel.jsx';
 import StudioPanel from './components/StudioPanel.jsx';
 import NotesSection from './components/NotesSection.jsx';
-import OpponentScouting from './components/OpponentScouting.jsx';
 import LiveMatchday from './components/LiveMatchday.jsx';
 import PlaybookSection from './components/PlaybookSection.jsx';
 import GroupsFixturesView from './components/GroupsFixturesView.jsx';
 import AttendanceView from './components/AttendanceView.jsx';
 import PracticeSessionsView from './components/PracticeSessionsView.jsx';
 import CalendarView from './components/CalendarView.jsx';
+import ManagersView from './components/ManagersView.jsx';
+import TeamsView from './components/TeamsView.jsx';
 import SeasonArchiveView from './components/SeasonArchiveView.jsx';
 import LightboxOverlay from './components/LightboxOverlay.jsx';
 import ExportPreviewModal from './components/ExportPreviewModal.jsx';
@@ -22,6 +23,7 @@ import NotificationsModal from './components/NotificationsModal.jsx';
 import AuthOverlay from './components/AuthOverlay.jsx';
 import WhatsAppCardModal from './components/WhatsAppCardModal.jsx';
 import AiCoachDrawer from './components/AiCoachDrawer.jsx';
+import UsersModal from './components/UsersModal.jsx';
 
 export default function App() {
   useEffect(() => {
@@ -43,13 +45,14 @@ export default function App() {
         </main>
 
         <NotesSection />
-        <OpponentScouting />
         <LiveMatchday />
         <PlaybookSection />
         <GroupsFixturesView />
         <AttendanceView />
         <PracticeSessionsView />
         <CalendarView />
+        <ManagersView />
+        <TeamsView />
         <SeasonArchiveView />
       </div>
 
@@ -59,6 +62,7 @@ export default function App() {
       <div id="toast" className="toast" role="status" aria-live="polite" />
       <AuthOverlay />
       <WhatsAppCardModal />
+      <UsersModal />
       <AiCoachDrawer />
     </>
   );

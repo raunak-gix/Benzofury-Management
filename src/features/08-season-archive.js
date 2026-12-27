@@ -21,31 +21,26 @@
     }
 
     function switchPanelTabByName(tabName) {
-      const valid = ['tactics', 'squad', 'profiles', 'coaches', 'log'];
+      const valid = ['tactics', 'squad', 'log'];
       const key = valid.includes(tabName) ? tabName : 'tactics';
       document.querySelectorAll('.panel-tab').forEach((t) => t.classList.toggle('is-active', t.dataset.tab === key));
       document.querySelectorAll('.panel-body').forEach((b) => b.classList.toggle('is-active', b.id === `tab-${key}`));
       if (key === 'log') fetchEditLog();
-      if (key === 'profiles') renderProfilesList();
-      if (key === 'coaches') renderCoachesView();
     }
 
     function restoreUiView() {
       const v = loadSavedUiView();
-      if (v.page && v.page !== 'studio') {
-        switchPage(v.page, true);
-      } else {
-        switchPage('studio', true);
-      }
-      if (v.tab) {
+      const targetPage = v.page && v.page !== 'studio' ? v.page : 'studio';
+      switchPage(targetPage, true);
+      if (isAdminUser() && v.tab) {
         switchPanelTabByName(v.tab);
       }
-      if (v.page === 'studio' || !v.page) {
+      if (isAdminUser() && (v.page === 'studio' || !v.page)) {
         if (v.tab === 'profiles' && v.profileId) {
           openProfileEditor(v.profileId, true);
         }
       }
-      if (v.page === 'practice' && v.practiceSlideId && typeof openPracticeSlideById === 'function') {
+      if (activePage === 'practice' && v.practiceSlideId && typeof openPracticeSlideById === 'function') {
         openPracticeSlideById(v.practiceSlideId, true);
       }
       if (typeof v.scrollY === 'number' && v.scrollY > 0) {
@@ -54,13 +49,21 @@
     }
 
     function switchPage(page, skipSave = false) {
-      activePage = (page === '2025' || page === '2026' || page === 'fixtures' || page === 'attendance' || page === 'practice' || page === 'calendar') ? page : 'studio';
+      activePage = (page === '2025' || page === '2026' || page === 'fixtures' || page === 'attendance' || page === 'practice' || page === 'calendar' || page === 'managers' || page === 'teams' || page === 'matchday') ? page : 'studio';
+      if (authState.user && !isAdminUser() && !VIEWER_ALLOWED_PAGES.has(activePage)) {
+        activePage = 'fixtures';
+      }
       if (!skipSave) saveUiView({ page: activePage, scrollY: 0 });
       document.body.classList.toggle('page-archive', activePage === '2025' || activePage === '2026');
+      document.body.classList.toggle('archive-2025', activePage === '2025');
+      document.body.classList.toggle('archive-2026', activePage === '2026');
       document.body.classList.toggle('page-fixtures', activePage === 'fixtures');
       document.body.classList.toggle('page-attendance', activePage === 'attendance');
       document.body.classList.toggle('page-practice', activePage === 'practice');
       document.body.classList.toggle('page-calendar', activePage === 'calendar');
+      document.body.classList.toggle('page-managers', activePage === 'managers');
+      document.body.classList.toggle('page-teams', activePage === 'teams');
+      document.body.classList.toggle('page-matchday', activePage === 'matchday');
       document.querySelectorAll('.page-nav-btn').forEach((btn) => {
         btn.classList.toggle('is-active', btn.dataset.page === activePage);
       });
@@ -86,6 +89,22 @@
         document.getElementById('header-category').textContent = 'Team Schedule';
         document.getElementById('header-formation').textContent = 'Calendar';
         if (typeof renderCalendar === 'function') renderCalendar();
+      } else if (activePage === 'managers') {
+        document.getElementById('header-category').textContent = 'Current Season';
+        document.getElementById('header-formation').textContent = 'MSL 2027';
+        if (typeof renderProfilesList === 'function') renderProfilesList();
+        if (typeof renderCoachesView === 'function') renderCoachesView();
+      } else if (activePage === 'teams') {
+        document.getElementById('header-category').textContent = 'MSL 2027 Rivals';
+        document.getElementById('header-formation').textContent = 'Teams & Scouting';
+        if (typeof ensureAllRivalOpponents === 'function') ensureAllRivalOpponents();
+        if (typeof renderOpponentBoard === 'function') renderOpponentBoard();
+        requestAnimationFrame(() => { if (typeof resizeOppCanvas === 'function') resizeOppCanvas(); });
+      } else if (activePage === 'matchday') {
+        document.getElementById('header-category').textContent = 'Live Tracker';
+        document.getElementById('header-formation').textContent = 'Matchday Center';
+        if (typeof populateMatchdayPlayers === 'function') populateMatchdayPlayers();
+        if (typeof renderMatchday === 'function') renderMatchday();
       } else {
         document.getElementById('header-category').textContent = 'Club Archive';
         document.getElementById('header-formation').textContent = `MSL ${activePage}`;
@@ -208,6 +227,7 @@
         renderArchiveView();
         return;
       }
+      if (!isAdminUser()) return;
       try {
         const res = await fetch(`/api/archive/${encodeURIComponent(yr)}`, {
           method: 'PUT',

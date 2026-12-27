@@ -1,0 +1,289 @@
+/* =========================================================================
+   RBAC: ROLE BADGE, USERS MANAGEMENT MODAL & VIEWER READ-ONLY LOCK
+   Viewer allowed pages: fixtures, managers (MSL 2027), 2026, 2025,
+                         teams, calendar, practice (ALL READ-ONLY)
+========================================================================= */
+
+.role-pill {
+  display: inline-flex;
+  align-items: center;
+  height: 19px;
+  padding: 0 7px;
+  border-radius: 999px;
+  font-size: 9.5px;
+  font-weight: 800;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  border: 1px solid rgba(148, 163, 184, 0.35);
+  color: #cbd5e1;
+  background: rgba(15, 23, 42, 0.72);
+  flex-shrink: 0;
+}
+
+.role-pill.is-admin {
+  border-color: rgba(56, 189, 248, 0.55);
+  color: #7dd3fc;
+  background: rgba(14, 165, 233, 0.16);
+}
+
+.role-pill.is-viewer {
+  border-color: rgba(251, 191, 36, 0.45);
+  color: #fde68a;
+  background: rgba(245, 158, 11, 0.12);
+}
+
+.manage-users-btn {
+  display: none;
+  align-items: center;
+  justify-content: center;
+  height: 22px;
+  padding: 0 8px;
+  border-radius: 999px;
+  border: 1px solid rgba(56, 189, 248, 0.45);
+  background: rgba(14, 165, 233, 0.14);
+  color: #bae6fd;
+  font-size: 10.5px;
+  font-weight: 700;
+  cursor: pointer;
+  transition: background 0.15s ease, border-color 0.15s ease;
+  flex-shrink: 0;
+}
+
+.manage-users-btn:hover {
+  background: rgba(14, 165, 233, 0.28);
+  border-color: rgba(125, 211, 252, 0.75);
+}
+
+body.role-admin .manage-users-btn {
+  display: inline-flex;
+}
+
+/* Users Modal */
+.users-modal-card {
+  width: min(520px, 94vw);
+  max-height: 82vh;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.users-modal-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.users-modal-error {
+  display: none;
+  padding: 8px 11px;
+  border-radius: 9px;
+  border: 1px solid rgba(251, 113, 133, 0.45);
+  background: rgba(225, 29, 72, 0.14);
+  color: #fecdd3;
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.users-modal-error.is-visible {
+  display: block;
+}
+
+.users-modal-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  overflow-y: auto;
+  max-height: 55vh;
+  padding-right: 2px;
+}
+
+.users-modal-empty {
+  font-size: 12.5px;
+  color: var(--text-muted);
+  text-align: center;
+  padding: 18px 8px;
+}
+
+.user-role-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 10px 12px;
+  border-radius: 12px;
+  border: 1px solid rgba(148, 163, 184, 0.18);
+  background: rgba(15, 23, 42, 0.72);
+}
+
+.user-role-meta {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+}
+
+.user-role-avatar {
+  width: 32px;
+  height: 32px;
+  border-radius: 999px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 12.5px;
+  font-weight: 800;
+  color: #f8fafc;
+  background: linear-gradient(135deg, #0284c7, #1d4ed8);
+  flex-shrink: 0;
+}
+
+.user-role-info {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.user-role-name {
+  font-size: 13px;
+  font-weight: 800;
+  color: #f8fafc;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.user-role-sub {
+  font-size: 10.5px;
+  color: var(--text-muted);
+}
+
+.user-role-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  flex-shrink: 0;
+}
+
+/* =========================================================================
+   VIEWER MODE: HIDE RESTRICTED SECTIONS & LOCK ALL EDIT CONTROLS
+========================================================================= */
+
+/* Restricted Nav Tabs */
+body.role-viewer .page-nav-btn[data-page="studio"],
+body.role-viewer .page-nav-btn[data-page="matchday"],
+body.role-viewer .page-nav-btn[data-page="attendance"] {
+  display: none !important;
+}
+
+/* Restricted Header / Global Controls */
+body.role-viewer #undo-btn,
+body.role-viewer #reset-btn,
+body.role-viewer #wa-card-btn,
+body.role-viewer #remote-update-banner,
+body.role-viewer #manage-users-btn,
+body.role-viewer #ai-fab,
+body.role-viewer #ai-drawer,
+body.role-viewer [data-admin-only="1"] {
+  display: none !important;
+}
+
+/* Hide restricted view containers defensively even if toggled */
+body.role-viewer .formation-rail,
+body.role-viewer .workspace,
+body.role-viewer .notes-section,
+body.role-viewer #matchday-section,
+body.role-viewer .playbook-section,
+body.role-viewer #attendance-view {
+  display: none !important;
+}
+
+/* Export PNG stays hidden when not on studio */
+body.role-viewer #export-png-btn {
+  display: none !important;
+}
+
+/* Groups & Fixtures (read-only scores) */
+body.role-viewer .fx-score-input {
+  pointer-events: none;
+  opacity: 0.9;
+}
+body.role-viewer .fx-reset-match,
+body.role-viewer .ko-reset-btn {
+  display: none !important;
+}
+
+/* MSL 2027 (Profiles, Coaches, Managers — read-only) */
+body.role-viewer #sync-sheet-btn,
+body.role-viewer #prof-save-btn,
+body.role-viewer #prof-apply-rec-btn {
+  display: none !important;
+}
+body.role-viewer #profile-editor input,
+body.role-viewer #profile-editor select,
+body.role-viewer #profile-editor textarea {
+  pointer-events: none;
+  opacity: 0.9;
+}
+
+/* MSL 2025 / MSL 2026 Archives (read-only) */
+body.role-viewer #archive-summary-save,
+body.role-viewer .photo-upload-bar,
+body.role-viewer .photo-del-btn,
+body.role-viewer #archive-match-form,
+body.role-viewer #archive-player-form,
+body.role-viewer #archive-copy-squad-btn,
+body.role-viewer #archive-match-list .profile-edit-btn,
+body.role-viewer #archive-player-list .profile-edit-btn {
+  display: none !important;
+}
+body.role-viewer #archive-summary-input {
+  pointer-events: none;
+  opacity: 0.9;
+}
+
+/* Teams & Scouting (read-only board, full rival squad browsing) */
+body.role-viewer #opp-add-form,
+body.role-viewer #opp-snap-btn,
+body.role-viewer #opp-draw-btn,
+body.role-viewer #opp-undo-ink-btn,
+body.role-viewer #opp-clear-ink-btn,
+body.role-viewer #opp-delete-btn {
+  display: none !important;
+}
+body.role-viewer #opp-formation-select,
+body.role-viewer #opp-notes-input,
+body.role-viewer #opp-players-layer,
+body.role-viewer #opp-roster-list {
+  pointer-events: none;
+}
+
+/* Calendar (read-only schedule, keep Copy WhatsApp / Export .ics / Open Slide / Open Fixtures) */
+body.role-viewer #cal-add-btn,
+body.role-viewer #cal-fx-sched-btn,
+body.role-viewer #cal-remind-next-btn,
+body.role-viewer #cal-add-day-btn,
+body.role-viewer .wa-remind-trigger {
+  display: none !important;
+}
+
+/* Practice Sessions (read-only slides, notes & photo lightbox) */
+body.role-viewer #ps-new-slide-btn,
+body.role-viewer #ps-voice-banner {
+  display: none !important;
+}
+
+@media (max-width: 640px) {
+  .role-pill {
+    font-size: 8.5px;
+    padding: 0 5px;
+    height: 17px;
+  }
+  .manage-users-btn {
+    font-size: 10px;
+    padding: 0 7px;
+    height: 21px;
+  }
+  .user-role-row {
+    flex-wrap: wrap;
+  }
+}

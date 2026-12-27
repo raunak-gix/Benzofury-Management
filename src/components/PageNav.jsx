@@ -7,6 +7,10 @@ export default function PageNav() {
               <span>Tactical Studio</span>
               <span className="page-nav-badge">MSL 2027</span>
             </button>
+            <button className="page-nav-btn" data-page="matchday" type="button">
+              <span>Matchday</span>
+              <span id="nav-matchday-badge" className="page-nav-badge">Live</span>
+            </button>
             <button className="page-nav-btn" data-page="fixtures" type="button">
               <span>Groups &amp; Fixtures</span>
               <span className="page-nav-badge">MSL 2027</span>
@@ -22,6 +26,13 @@ export default function PageNav() {
             <button className="page-nav-btn" data-page="calendar" type="button">
               <span>Calendar</span>
               <span id="nav-calendar-badge" className="page-nav-badge">Schedule</span>
+            </button>
+            <button className="page-nav-btn" data-page="managers" type="button">
+              <span>MSL 2027</span>
+            </button>
+            <button className="page-nav-btn" data-page="teams" type="button">
+              <span>Teams</span>
+              <span className="page-nav-badge">11 Rivals</span>
             </button>
             <button className="page-nav-btn" data-page="2025" type="button">
               <span>MSL 2025</span>
