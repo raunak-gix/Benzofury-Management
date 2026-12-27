@@ -87,41 +87,6 @@ export default function SeasonArchiveView() {
                 </form>
                 <ul id="archive-match-list" className="match-list"></ul>
               </div>
-
-              {/* Past Squad / Players */}
-              <div className="card archive-card">
-                <div className="archive-card-head">
-                  <h3 className="archive-card-title">Past Squad</h3>
-                  <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
-                    <button id="archive-copy-squad-btn" className="tool-btn" type="button" style={{ height: '26px', padding: '0 9px', fontSize: '10.5px' }}>Import 2027 XI+Bench</button>
-                    <span id="archive-players-count" className="pill-count">0 Players</span>
-                  </div>
-                </div>
-                <form id="archive-player-form" style={{ display: 'flex', flexDirection: 'column', gap: '7px' }}>
-                  <div className="past-player-form">
-                    <div className="profile-field">
-                      <label htmlFor="ap-name">Player Name</label>
-                      <input id="ap-name" className="profile-input" type="text" maxLength={48} required placeholder="Full or past name" />
-                    </div>
-                    <div className="profile-field">
-                      <label htmlFor="ap-pos">Pos</label>
-                      <select id="ap-pos" className="profile-select">
-                        <option value="GK">GK</option>
-                        <option value="DEF">DEF</option>
-                        <option value="MID" defaultSelected>MID</option>
-                        <option value="FWD">FWD</option>
-                      </select>
-                    </div>
-                    <div className="profile-field">
-                      <label htmlFor="ap-num">No.</label>
-                      <input id="ap-num" className="profile-input" type="number" min="1" max="99" placeholder="#" />
-                    </div>
-                    <button className="btn btn-primary" type="submit" style={{ height: '34px', padding: '0 12px' }}>+ Add</button>
-                  </div>
-                  <input id="ap-note" className="profile-input" type="text" maxLength={60} placeholder="Optional note (e.g. Captain, Top Scorer, Golden Glove)..." />
-                </form>
-                <ul id="archive-player-list" className="past-player-list"></ul>
-              </div>
             </div>
 
             {/* MSL 2025 Managers */}

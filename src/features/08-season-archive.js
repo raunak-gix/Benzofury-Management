@@ -424,74 +424,12 @@
         });
       }
 
-      // Past Players
-      const players = (s.players || []).slice().sort(
-        (a, b) => (POS_GROUP_ORDER[a.pos] ?? 9) - (POS_GROUP_ORDER[b.pos] ?? 9) || (a.name || '').localeCompare(b.name || '')
-      );
-      document.getElementById('archive-players-count').textContent = `${players.length} Player${players.length === 1 ? '' : 's'}`;
-      const pList = document.getElementById('archive-player-list');
-      pList.innerHTML = '';
-      if (players.length === 0) {
-        const empty = document.createElement('li');
-        empty.className = 'archive-empty';
-        empty.textContent = `No MSL ${yr} players added yet. Add past names above or click "Import 2027 XI+Bench".`;
-        pList.appendChild(empty);
-      } else {
-        players.forEach((pl) => {
-          const li = document.createElement('li');
-          li.className = 'roster-item';
-          const left = document.createElement('div');
-          left.className = 'roster-left';
-
-          const badge = document.createElement('span');
-          badge.className = `role-badge ${(pl.pos || 'MID').toLowerCase()}`;
-          badge.textContent = pl.pos || 'MID';
-          left.appendChild(badge);
-
-          if (pl.jerseyNumber) {
-            const num = document.createElement('span');
-            num.className = 'jersey-mini';
-            num.textContent = `#${pl.jerseyNumber}`;
-            left.appendChild(num);
-          }
-
-          const main = document.createElement('div');
-          main.style.cssText = 'display:flex;flex-direction:column;min-width:0;';
-          const nm = document.createElement('span');
-          nm.className = 'roster-name';
-          nm.textContent = pl.name;
-          main.appendChild(nm);
-          if (pl.note) {
-            const nt = document.createElement('span');
-            nt.style.cssText = 'font-size:10px;color:var(--text-muted);font-weight:600;';
-            nt.textContent = pl.note;
-            main.appendChild(nt);
-          }
-          left.appendChild(main);
-
-          const delBtn = document.createElement('button');
-          delBtn.type = 'button';
-          delBtn.className = 'profile-edit-btn';
-          delBtn.title = `Remove ${pl.name}`;
-          delBtn.textContent = '\u00d7';
-          delBtn.addEventListener('click', () => {
-            s.players = s.players.filter((item) => item.id !== pl.id);
-            saveArchiveSeason(yr, `Removed ${pl.name} from MSL ${yr} squad`);
-            showToast(`Removed ${pl.name}`);
-          });
-
-          li.appendChild(left);
-          li.appendChild(delBtn);
-          pList.appendChild(li);
-        });
-      }
-
       const metaEl = document.getElementById('archive-updated-meta');
       if (s.updatedBy) {
         const rel = formatRelativeTime(s.updatedAt);
         metaEl.textContent = `MSL ${yr} archive last updated by ${s.updatedBy}${rel ? ` \u2022 ${rel}` : ''}`;
       } else {
-        metaEl.textContent = `MSL ${yr} archive is ready for your photos, scorelines, and past players.`;
+        metaEl.textContent = `MSL ${yr} archive is ready for your photos and scorelines.`;
       }
     }
 
@@ -565,54 +503,6 @@
         document.getElementById('m-opp-score').value = '0';
         await saveArchiveSeason(yr, `Added MSL ${yr} result: BF ${bfScore}-${oppScore} ${opp}`);
         showToast(`Saved scoreline: BF ${bfScore} - ${oppScore} ${opp}`);
-      });
-
-      document.getElementById('archive-player-form').addEventListener('submit', async (e) => {
-        e.preventDefault();
-        const yr = activePage === '2026' ? '2026' : '2025';
-        const name = document.getElementById('ap-name').value.trim();
-        if (!name) return;
-        const pos = document.getElementById('ap-pos').value;
-        const rawNum = document.getElementById('ap-num').value.trim();
-        const jerseyNumber = rawNum ? Number(rawNum) : null;
-        const note = document.getElementById('ap-note').value.trim();
-
-        archiveData[yr].players.push({
-          id: `${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
-          name,
-          pos,
-          jerseyNumber,
-          note,
-        });
-        e.target.reset();
-        document.getElementById('ap-pos').value = 'MID';
-        await saveArchiveSeason(yr, `Added ${name} (${pos}) to MSL ${yr} squad`);
-        showToast(`Added ${name} to MSL ${yr}`);
-      });
-
-      document.getElementById('archive-copy-squad-btn').addEventListener('click', async () => {
-        const yr = activePage === '2026' ? '2026' : '2025';
-        const existingNames = new Set((archiveData[yr].players || []).map((p) => (p.name || '').toLowerCase()));
-        let added = 0;
-        [...DEFAULT_STARTING_XI, ...DEFAULT_SUBSTITUTES].forEach((base) => {
-          const prof = getPlayerProfile(base.id) || base;
-          if (!existingNames.has(prof.fullName.toLowerCase())) {
-            archiveData[yr].players.push({
-              id: `${Date.now()}-${Math.random().toString(36).slice(2, 7)}-${added}`,
-              name: prof.fullName,
-              pos: prof.pos || 'MID',
-              jerseyNumber: prof.jerseyNumber || null,
-              note: '',
-            });
-            added++;
-          }
-        });
-        if (added === 0) {
-          showToast(`All 2027 players are already in MSL ${yr}`);
-          return;
-        }
-        await saveArchiveSeason(yr, `Imported ${added} players into MSL ${yr} squad`);
-        showToast(`Imported ${added} players into MSL ${yr}`);
       });
 
       document.getElementById('lightbox-close').addEventListener('click', () => {

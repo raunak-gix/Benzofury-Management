@@ -237,7 +237,7 @@
 
     .archive-grid-2 {
       display: grid;
-      grid-template-columns: 1.25fr 0.95fr;
+      grid-template-columns: 1fr;
       gap: 16px;
       align-items: start;
     }
