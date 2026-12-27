@@ -52,6 +52,7 @@ import {
   executeCalendarTool,
   callGemini,
   callGeminiWithTools,
+  parseAvailabilityIntent,
 } from './_lib/aiCoach.js';
 import {
   getVapidPublicKey,
@@ -993,7 +994,8 @@ export default async function handler(req, res) {
 
       const systemPrompt = `You are Benzofury FC AI Tactical Coach inside the MSL 2027 Tactical Studio.
 Today's date is ${todayIso}. Resolve relative dates like "today", "tomorrow", "next Friday", or "5 Jan" accurately to YYYY-MM-DD (prefer upcoming date if no year given).
-Be concise, practical, and coach-friendly. You have calendar tools to list, add, edit/move, schedule MSL 2027 fixture dates, and request confirmation to delete calendar events or clear fixture dates.
+Be concise, practical, and coach-friendly. You have tools to list/add/edit/schedule/delete calendar events AND update_player_availability to change any player's status between FIT, DOUBTFUL, and INJURED.
+CRITICAL: When updating player availability (e.g. "make Asifur Rahaman to doubtful from injured"), pass the NEW target status (DOUBTFUL), NEVER the old status and NEVER default to FIT.
 ALWAYS call calendar_delete when asked to delete/remove a calendar event or fixture date so the user sees a Confirm Delete button.
 
 CURRENT CALENDAR & SCHEDULE:
@@ -1015,7 +1017,7 @@ Coaches: Raunak Das (Goalkeeping), Auvik Das (Scouting), Tapobrata Roy (Attackin
         } else {
           parts.push({ text: message });
         }
-        const toolRes = await callGeminiWithTools(db, systemPrompt, parts, board, user, practiceSlides);
+        const toolRes = await callGeminiWithTools(db, systemPrompt, parts, board, user, practiceSlides, players);
         if (toolRes) {
           return sendJson(res, 200, {
             ok: true,
@@ -1023,12 +1025,35 @@ Coaches: Raunak Das (Goalkeeping), Auvik Das (Scouting), Tapobrata Roy (Attackin
             reply: toolRes.reply,
             actions: toolRes.actions,
             refreshBoard: toolRes.refreshBoard,
+            refreshPlayers: toolRes.refreshPlayers,
             pendingConfirmation: toolRes.pendingConfirmation,
           });
         }
       }
 
-      // Smart built-in offline calendar + info fallback
+      // Smart built-in offline availability + calendar + info fallback
+      const avIntent = parseAvailabilityIntent(message);
+      if (avIntent) {
+        const out = await executeCalendarTool(
+          db,
+          'update_player_availability',
+          { playerName: avIntent.query, availability: avIntent.status },
+          board,
+          user,
+          practiceSlides,
+          players,
+        );
+        if (out.action) {
+          return sendJson(res, 200, {
+            ok: true,
+            mode: 'builtin',
+            reply: `Done! ${out.action}.`,
+            actions: [out.action],
+            refreshPlayers: true,
+          });
+        }
+      }
+
       const low = message.toLowerCase();
       const isoMatch = message.match(/\b(\d{4}-\d{2}-\d{2})\b/);
       const timeMatch = message.match(/\b(?:at\s+)?(\d{1,2}(?::\d{2})?\s*(?:am|pm)|\d{2}:\d{2})\b/i);

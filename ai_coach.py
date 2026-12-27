@@ -2112,13 +2112,20 @@ def run_builtin_ai(conn: sqlite3.Connection, user: dict[str, Any], message: str)
             return reply_with_tool("update_player", {"player": target, "notes": note_text}, f"Saved note for {target}: \"{note_text}\"")
         return reply_with_tool("update_formation_notes", {"formation": target, "note": note_text}, f"Saved formation note for {target}.")
 
-    # 5. Player availability update ("mark X doubtful", "X is injured", "set X fit")
-    m_av = re.search(r"\b(?:mark|set)\s+([A-Za-z ]+?)\s+(?:as\s+)?(fit|injured|doubtful)\b", raw, re.I)
-    if not m_av:
-        m_av = re.search(r"\b([A-Za-z]+)\s+(?:is|looks|now)\s+(fit|injured|doubtful)\b", raw, re.I)
+    # 5. Player availability update ("make X to doubtful from injured", "change X from injured to doubtful", "mark X doubtful", "X is injured")
+    m_av = re.search(r"\b(?:make|change|move|update|set|mark)\s+(.+?)\s+(?:status\s+)?(?:to|as)\s+(fit|injured|doubtful)\s+from\s+(?:fit|injured|doubtful)\b", raw, re.I)
     if m_av:
-        p_query = m_av.group(1).strip()
-        status = m_av.group(2).upper()
+        p_query, status = m_av.group(1).strip(), m_av.group(2).upper()
+    else:
+        m_av = re.search(r"\b(?:make|change|move|update|set|mark)\s+(.+?)\s+from\s+(?:fit|injured|doubtful)\s+(?:to|into|as)\s+(fit|injured|doubtful)\b", raw, re.I)
+        if m_av:
+            p_query, status = m_av.group(1).strip(), m_av.group(2).upper()
+        else:
+            m_av = re.search(r"\b(?:make|mark|set|change|update)\s+([A-Za-z ]+?)\s+(?:(?:as|to)\s+)?(fit|injured|doubtful)\b", raw, re.I)
+            if not m_av:
+                m_av = re.search(r"\b([A-Za-z][A-Za-z ]{1,28}?)\s+(?:is|looks|now)\s+(fit|injured|doubtful)\b", raw, re.I)
+            p_query, status = (m_av.group(1).strip(), m_av.group(2).upper()) if m_av else ("", "")
+    if p_query and status:
         p = find_player_by_query(players, p_query)
         if p:
             return reply_with_tool("update_player", {"player": p["id"], "availability": status}, f"Updated {p['fullName']} to {status}.")

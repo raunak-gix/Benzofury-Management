@@ -1,4 +1,5 @@
 import { createSignedConfirm, getBoardMeta, randomHex } from './helpers.js';
+import { sendWebPushToAll } from './push.js';
 
 export const MSL_GROUPS = {
   A: [{ slot: 'A1', name: 'Intercity' }, { slot: 'A2', name: 'Cosmic' }, { slot: 'A3', name: 'Cobra' }],
@@ -244,11 +245,101 @@ export const AI_CALENDAR_TOOLS = [
           required: ['targetTitle'],
         },
       },
+      {
+        name: 'update_player_availability',
+        description: 'Update a squad player availability status in the database. ALWAYS pass the NEW target status (FIT, DOUBTFUL, or INJURED). For "make X to doubtful from injured" or "change X from injured to doubtful", pass availability="DOUBTFUL" (the destination status, NEVER the old status and NEVER default to FIT).',
+        parameters: {
+          type: 'OBJECT',
+          properties: {
+            playerName: { type: 'STRING', description: 'Player full name or first name' },
+            availability: { type: 'STRING', description: 'Exact NEW status: FIT, DOUBTFUL, or INJURED' },
+          },
+          required: ['playerName', 'availability'],
+        },
+      },
     ],
   },
 ];
 
-export async function executeCalendarTool(db, name, args, board, user, practiceSlides) {
+export function findPlayerFuzzy(players, query) {
+  const q = String(query || '').toLowerCase().replace(/[^a-z0-9\s]/g, ' ').replace(/\s+/g, ' ').trim();
+  if (!q || !Array.isArray(players)) return null;
+  const qTokens = q.split(' ').filter((t) => t.length >= 2);
+  let best = null;
+  let bestScore = 0;
+  for (const p of players) {
+    const fn = String(p.fullName || p.full_name || '').toLowerCase();
+    const sn = String(p.name || p.short_name || '').toLowerCase();
+    const id = String(p.id || '').toLowerCase();
+    if (q === id || q === fn || q === sn) return p;
+    let score = 0;
+    if (fn.includes(q) || sn.includes(q)) score += 10;
+    for (const t of qTokens) {
+      if (sn === t) score += 6;
+      else if (fn.includes(t)) score += 4;
+      else if (t.length >= 4 && fn.includes(t.slice(0, 4))) score += 2;
+    }
+    if (score > bestScore) {
+      bestScore = score;
+      best = p;
+    }
+  }
+  return bestScore >= 4 ? best : null;
+}
+
+export function parseAvailabilityIntent(message) {
+  const raw = String(message || '').trim();
+  if (!raw) return null;
+  const STATUS = '(fit|injured|doubtful)';
+  // "make/change/move/set X to NEW from OLD"
+  let m = raw.match(new RegExp(`\\b(?:make|change|move|update|set|mark)\\s+(.+?)\\s+(?:status\\s+)?(?:to|as)\\s+${STATUS}\\s+from\\s+${STATUS}\\b`, 'i'));
+  if (m) return { query: m[1].trim(), status: m[2].toUpperCase() };
+  // "make/change/move/set X from OLD to NEW"
+  m = raw.match(new RegExp(`\\b(?:make|change|move|update|set|mark)\\s+(.+?)\\s+from\\s+${STATUS}\\s+(?:to|into|as)\\s+${STATUS}\\b`, 'i'));
+  if (m) return { query: m[1].trim(), status: m[3].toUpperCase() };
+  // "make/mark/set/change/update X (as|to) NEW"
+  m = raw.match(new RegExp(`\\b(?:make|mark|set|change|update)\\s+(.+?)\\s+(?:(?:as|to)\\s+)?${STATUS}\\b`, 'i'));
+  if (m) return { query: m[1].trim(), status: m[2].toUpperCase() };
+  // "X is (now) NEW"
+  m = raw.match(new RegExp(`\\b([A-Za-z][A-Za-z\\s]{1,30}?)\\s+(?:is|looks|now)\\s+(?:marked\\s+)?${STATUS}\\b`, 'i'));
+  if (m) return { query: m[1].trim(), status: m[2].toUpperCase() };
+  return null;
+}
+
+export async function executeCalendarTool(db, name, args, board, user, practiceSlides, players = []) {
+  if (name === 'update_player_availability') {
+    const rawAv = String(args.availability ?? '').trim().toUpperCase();
+    if (rawAv !== 'FIT' && rawAv !== 'DOUBTFUL' && rawAv !== 'INJURED') {
+      return { result: { error: 'Availability must be exactly FIT, DOUBTFUL, or INJURED.' } };
+    }
+    const target = findPlayerFuzzy(players, args.playerName);
+    if (!target) {
+      return { result: { error: `No squad player matching "${args.playerName}" found.` } };
+    }
+    const nowIso = new Date().toISOString();
+    const oldAv = String(target.availability || 'FIT').toUpperCase();
+    await db.collection('players').updateOne(
+      { id: target.id },
+      { $set: { availability: rawAv, updated_by: `${user.display_name} (via AI)`, updated_at: nowIso } },
+    );
+    target.availability = rawAv;
+    const action = `Updated ${target.fullName} from ${oldAv} to ${rawAv}`;
+    if (oldAv !== rawAv) {
+      try {
+        await sendWebPushToAll(db, {
+          title: `${target.fullName} is now ${rawAv}`,
+          body: `${user.display_name} (AI Coach) changed ${target.fullName} from ${oldAv} to ${rawAv}.`,
+          url: '/',
+          tag: `player-${target.id}`,
+        });
+      } catch (e) { /* non-fatal push error */ }
+    }
+    return {
+      result: { ok: true, player: target.fullName, previousStatus: oldAv, availability: rawAv },
+      action,
+      refreshPlayers: true,
+    };
+  }
   const cal = ensureCalendar(board);
 
   if (name === 'calendar_list') {
@@ -359,13 +450,14 @@ export async function callGemini(systemPrompt, userParts) {
   return typeof text === 'string' ? text.trim() : null;
 }
 
-export async function callGeminiWithTools(db, systemPrompt, userParts, board, user, practiceSlides) {
+export async function callGeminiWithTools(db, systemPrompt, userParts, board, user, practiceSlides, players = []) {
   const { apiKey, model } = getGeminiConfig();
   if (!apiKey) return null;
   const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent?key=${encodeURIComponent(apiKey)}`;
   const contents = [{ role: 'user', parts: userParts }];
   const actions = [];
   let refreshBoard = false;
+  let refreshPlayers = false;
   let pendingConfirmation = null;
   let reply = '';
 
@@ -393,9 +485,10 @@ export async function callGeminiWithTools(db, systemPrompt, userParts, board, us
 
     const fnResponses = [];
     for (const fc of fnCalls) {
-      const out = await executeCalendarTool(db, fc.name, fc.args ?? {}, board, user, practiceSlides);
+      const out = await executeCalendarTool(db, fc.name, fc.args ?? {}, board, user, practiceSlides, players);
       if (out.action) actions.push(out.action);
       if (out.refreshBoard) refreshBoard = true;
+      if (out.refreshPlayers) refreshPlayers = true;
       if (out.pendingConfirmation) pendingConfirmation = out.pendingConfirmation;
       fnResponses.push({ functionResponse: { name: fc.name, response: { result: out.result } } });
     }
@@ -407,5 +500,5 @@ export async function callGeminiWithTools(db, systemPrompt, userParts, board, us
     else if (actions.length > 0) reply = 'Done! ' + actions.join('; ');
     else reply = 'Done!';
   }
-  return { ok: true, reply, actions, refreshBoard, pendingConfirmation };
+  return { ok: true, reply, actions, refreshBoard, refreshPlayers, pendingConfirmation };
 }

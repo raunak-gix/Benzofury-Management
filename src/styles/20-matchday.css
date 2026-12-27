@@ -456,6 +456,10 @@
       .mdv-stats-grid { grid-template-columns: repeat(4, minmax(0, 1fr)); }
     }
     @media (max-width: 640px) {
+      .mdv-stats-grid { grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 5px; }
+      .mdv-stat { padding: 8px 3px; }
+      .mdv-stat-val { font-size: 20px; }
+      .mdv-stat-lbl { font-size: 9px; letter-spacing: 0.03em; }
       .mdv-scoreboard { grid-template-columns: 1fr; gap: 14px; padding: 14px; }
       .mdv-score { font-size: 46px; }
       .mdv-clock { font-size: 42px; }
