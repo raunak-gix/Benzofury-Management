@@ -296,7 +296,276 @@
       }
 
       if (actions.children.length > 0) card.appendChild(actions);
+      const remindBtn = document.createElement('button');
+      remindBtn.type = 'button';
+      remindBtn.className = 'tool-btn wa-remind-trigger';
+      remindBtn.style.cssText = 'height:26px;padding:0 9px;font-size:11px;';
+      remindBtn.textContent = 'Remind Squad';
+      remindBtn.addEventListener('click', () => openCalRemindModal(item));
+      actions.appendChild(remindBtn);
+      if (!actions.parentNode) card.appendChild(actions);
       return card;
+    }
+
+    // ================= WHATSAPP REMIND SQUAD (OPTION 1 — 100% FREE) =================
+    const CAL_REMIND_SENT_KEY = 'bf_cal_remind_sent_v1';
+    const calRemindUi = {
+      item: null,
+      fitOnly: true,
+    };
+
+    function loadRemindSentMap() {
+      try {
+        const raw = localStorage.getItem(CAL_REMIND_SENT_KEY);
+        const obj = raw ? JSON.parse(raw) : {};
+        return obj && typeof obj === 'object' ? obj : {};
+      } catch (e) {
+        return {};
+      }
+    }
+
+    function saveRemindSentMap(map) {
+      try { localStorage.setItem(CAL_REMIND_SENT_KEY, JSON.stringify(map)); } catch (e) {}
+    }
+
+    function normalizeWaDigits(rawPhone) {
+      let digits = String(rawPhone || '').replace(/\D/g, '');
+      if (!digits) return '';
+      if (digits.length === 11 && digits.startsWith('0')) digits = digits.slice(1);
+      // Default 10-digit numbers to India (+91)
+      if (digits.length === 10) return `91${digits}`;
+      if (digits.length >= 11 && digits.length <= 15) return digits;
+      return '';
+    }
+
+    function subtractMinutesFromHhmm(hhmm, mins) {
+      if (!hhmm || !/^\d{2}:\d{2}$/.test(hhmm) || !mins) return '';
+      const [h, m] = hhmm.split(':').map(Number);
+      let total = h * 60 + m - mins;
+      if (total < 0) total += 1440;
+      const nh = Math.floor(total / 60);
+      const nm = total % 60;
+      return calFormatTime12(`${String(nh).padStart(2, '0')}:${String(nm).padStart(2, '0')}`);
+    }
+
+    function buildReminderMessage(item, reportPreset) {
+      if (!item) return '';
+      const icon = item.type === 'match' ? '\u26BD' : item.type === 'practice' ? '\uD83D\uDCCB' : '\uD83D\uDCC5';
+      const label = item.type === 'match' ? 'MATCH REMINDER' : item.type === 'practice' ? 'PRACTICE REMINDER' : 'TEAM REMINDER';
+      const lines = [
+        `${icon} *BENZOFURY FC — ${label}*`,
+        `*${item.title}*`,
+        `Date: ${calFormatPrettyDate(item.date)}`,
+      ];
+      if (item.time) lines.push(`Time: ${calFormatTime12(item.time)}`);
+      if (reportPreset) {
+        const minsMatch = reportPreset.match(/(\d+)/);
+        const mins = minsMatch ? Number(minsMatch[1]) : 0;
+        const reportClock = item.time && mins ? subtractMinutesFromHhmm(item.time, mins) : '';
+        lines.push(`Reporting: ${reportClock ? `${reportClock} (${reportPreset})` : reportPreset}`);
+      }
+      if (item.venue) lines.push(`Venue: ${item.venue}`);
+      if (item.notes) lines.push(`Note: ${item.notes}`);
+      lines.push('', 'Please confirm your availability. \uD83D\uDD25');
+      return lines.join('\n');
+    }
+
+    function getRemindSquadList() {
+      const base = [...(Array.isArray(DEFAULT_STARTING_XI) ? DEFAULT_STARTING_XI : []), ...(Array.isArray(DEFAULT_SUBSTITUTES) ? DEFAULT_SUBSTITUTES : [])];
+      const byId = new Map();
+      base.forEach((p) => {
+        if (!p || !p.id) return;
+        const prof = (typeof playerProfiles !== 'undefined' && playerProfiles[p.id]) || {};
+        byId.set(p.id, {
+          id: p.id,
+          name: prof.fullName || p.fullName || p.name || p.id,
+          shortName: prof.name || p.name || p.id,
+          pos: prof.pos || p.pos || 'MID',
+          availability: String(prof.availability || 'FIT').toUpperCase(),
+          contact: String(prof.contact || '').trim(),
+          photo: typeof getPlayerPhoto === 'function' ? getPlayerPhoto(p) : '/players-photos/blank.png',
+        });
+      });
+      if (typeof playerProfiles !== 'undefined' && playerProfiles) {
+        Object.values(playerProfiles).forEach((prof) => {
+          if (!prof || !prof.id || byId.has(prof.id)) return;
+          byId.set(prof.id, {
+            id: prof.id,
+            name: prof.fullName || prof.name || prof.id,
+            shortName: prof.name || prof.fullName || prof.id,
+            pos: prof.pos || 'MID',
+            availability: String(prof.availability || 'FIT').toUpperCase(),
+            contact: String(prof.contact || '').trim(),
+            photo: typeof getPlayerPhoto === 'function' ? getPlayerPhoto(prof) : '/players-photos/blank.png',
+          });
+        });
+      }
+      const order = { FIT: 0, DOUBTFUL: 1, INJURED: 2 };
+      return [...byId.values()].sort(
+        (a, b) => (order[a.availability] ?? 3) - (order[b.availability] ?? 3) || a.name.localeCompare(b.name),
+      );
+    }
+
+    async function savePlayerContactQuick(playerId, rawPhone, btnEl) {
+      const cleaned = String(rawPhone || '').replace(/[^\d+\-\s()]/g, '').trim().slice(0, 32);
+      if (cleaned && !normalizeWaDigits(cleaned)) {
+        showToast('Enter a valid 10+ digit phone number.');
+        return;
+      }
+      if (!authState.usingServer || !authState.user) {
+        showToast('Sign in to save phone numbers.');
+        return;
+      }
+      if (btnEl) { btnEl.disabled = true; btnEl.textContent = '...'; }
+      try {
+        const res = await fetch(`/api/players/${encodeURIComponent(playerId)}`, {
+          method: 'PUT',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ contact: cleaned }),
+        });
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.error || 'Could not save contact.');
+        if (data.player) playerProfiles[playerId] = data.player;
+        showToast(cleaned ? `Saved number for ${data.player?.fullName || 'player'}` : 'Cleared contact number');
+        renderCalRemindList();
+      } catch (err) {
+        showToast(err.message || 'Save failed.');
+        if (btnEl) { btnEl.disabled = false; btnEl.textContent = 'Save'; }
+      }
+    }
+
+    function renderCalRemindList() {
+      const list = document.getElementById('cal-remind-list');
+      const prog = document.getElementById('cal-remind-progress');
+      const fitBtn = document.getElementById('cal-remind-fit-btn');
+      const allBtn = document.getElementById('cal-remind-all-btn');
+      if (!list || !calRemindUi.item) return;
+
+      fitBtn?.classList.toggle('is-active', calRemindUi.fitOnly);
+      allBtn?.classList.toggle('is-active', !calRemindUi.fitOnly);
+
+      const sentMap = loadRemindSentMap();
+      const sentIds = new Set(Array.isArray(sentMap[calRemindUi.item.id]) ? sentMap[calRemindUi.item.id] : []);
+      const allPlayers = getRemindSquadList();
+      const shown = calRemindUi.fitOnly ? allPlayers.filter((p) => p.availability === 'FIT') : allPlayers;
+
+      if (prog) {
+        const withNum = shown.filter((p) => normalizeWaDigits(p.contact)).length;
+        prog.textContent = `${sentIds.size}/${shown.length} sent \u2022 ${withNum} numbers saved`;
+      }
+
+      list.innerHTML = '';
+      if (shown.length === 0) {
+        const empty = document.createElement('div');
+        empty.className = 'ps-note-read is-empty';
+        empty.style.padding = '12px';
+        empty.textContent = 'No FIT players found — toggle "All Squad" above to see everyone.';
+        list.appendChild(empty);
+        return;
+      }
+
+      shown.forEach((p) => {
+        const isSent = sentIds.has(p.id);
+        const waDigits = normalizeWaDigits(p.contact);
+        const row = document.createElement('div');
+        row.className = `cal-remind-row${isSent ? ' is-sent' : ''}${p.availability !== 'FIT' ? ' is-unavailable' : ''}`;
+
+        const left = document.createElement('div');
+        left.className = 'cal-remind-player';
+
+        const img = document.createElement('img');
+        img.className = 'cal-remind-avatar';
+        img.src = p.photo || '/players-photos/blank.png';
+        img.alt = p.name;
+        img.onerror = () => { img.src = '/players-photos/blank.png'; };
+
+        const info = document.createElement('div');
+        info.style.minWidth = '0';
+        const nm = document.createElement('div');
+        nm.className = 'cal-remind-name';
+        nm.textContent = p.name;
+        const meta = document.createElement('div');
+        meta.className = 'cal-remind-meta';
+        const avail = document.createElement('span');
+        avail.className = `cal-remind-avail is-${p.availability.toLowerCase()}`;
+        avail.textContent = p.availability;
+        const pos = document.createElement('span');
+        pos.textContent = p.pos;
+        meta.appendChild(pos);
+        meta.appendChild(avail);
+        if (waDigits) {
+          const numTxt = document.createElement('span');
+          numTxt.textContent = p.contact;
+          meta.appendChild(numTxt);
+        }
+        info.appendChild(nm);
+        info.appendChild(meta);
+        left.appendChild(img);
+        left.appendChild(info);
+        row.appendChild(left);
+
+        if (!waDigits) {
+          const form = document.createElement('div');
+          form.className = 'cal-remind-phone-form';
+          const inp = document.createElement('input');
+          inp.type = 'tel';
+          inp.className = 'profile-input cal-remind-phone-inp';
+          inp.placeholder = '10-digit number';
+          inp.value = p.contact || '';
+          const saveBtn = document.createElement('button');
+          saveBtn.type = 'button';
+          saveBtn.className = 'tool-btn';
+          saveBtn.style.cssText = 'height:29px;padding:0 10px;font-size:11px;';
+          saveBtn.textContent = 'Save';
+          saveBtn.addEventListener('click', () => savePlayerContactQuick(p.id, inp.value, saveBtn));
+          inp.addEventListener('keydown', (e) => {
+            if (e.key === 'Enter') { e.preventDefault(); savePlayerContactQuick(p.id, inp.value, saveBtn); }
+          });
+          form.appendChild(inp);
+          form.appendChild(saveBtn);
+          row.appendChild(form);
+        } else {
+          const actions = document.createElement('div');
+          actions.className = 'cal-remind-actions';
+          const waBtn = document.createElement('button');
+          waBtn.type = 'button';
+          waBtn.className = isSent ? 'tool-btn' : 'btn wa-green-btn';
+          waBtn.style.cssText = 'height:30px;padding:0 12px;font-size:11.5px;white-space:nowrap;';
+          waBtn.textContent = isSent ? 'Resend \u2713' : 'WhatsApp';
+          waBtn.addEventListener('click', () => {
+            const msgEl = document.getElementById('cal-remind-msg');
+            const text = (msgEl?.value || buildReminderMessage(calRemindUi.item, document.getElementById('cal-remind-report')?.value || '')).trim();
+            const firstName = p.shortName || p.name.split(' ')[0];
+            const personalMsg = `Hi ${firstName},\n${text}`;
+            const url = `https://wa.me/${waDigits}?text=${encodeURIComponent(personalMsg)}`;
+            window.open(url, '_blank', 'noopener,noreferrer');
+
+            const m = loadRemindSentMap();
+            const set = new Set(Array.isArray(m[calRemindUi.item.id]) ? m[calRemindUi.item.id] : []);
+            set.add(p.id);
+            m[calRemindUi.item.id] = [...set];
+            saveRemindSentMap(m);
+            renderCalRemindList();
+          });
+          actions.appendChild(waBtn);
+          row.appendChild(actions);
+        }
+        list.appendChild(row);
+      });
+    }
+
+    function openCalRemindModal(item) {
+      if (!item) return;
+      const modal = document.getElementById('cal-remind-modal');
+      if (!modal) return;
+      calRemindUi.item = item;
+      document.getElementById('cal-remind-title').textContent = `Remind Squad — ${item.title}`;
+      const repSel = document.getElementById('cal-remind-report');
+      if (repSel) repSel.value = item.type === 'match' ? '60 min before' : item.type === 'practice' ? '30 min before' : '';
+      const msgEl = document.getElementById('cal-remind-msg');
+      if (msgEl) msgEl.value = buildReminderMessage(item, repSel?.value || '');
+      renderCalRemindList();
+      modal.classList.add('is-open');
     }
 
     function renderCalendar() {
@@ -606,6 +875,83 @@
         renderCalendar();
         saveToStorage(false, `Updated MSL 2027 fixture dates (${count} scheduled)`);
         showToast(`Saved fixture dates (${count} scheduled)`);
+      });
+
+      // WhatsApp Remind Squad Modal bindings
+      const closeRemind = () => document.getElementById('cal-remind-modal')?.classList.remove('is-open');
+      document.getElementById('cal-remind-close')?.addEventListener('click', closeRemind);
+      document.getElementById('cal-remind-modal')?.addEventListener('click', (e) => {
+        if (e.target.id === 'cal-remind-modal') closeRemind();
+      });
+      document.getElementById('cal-remind-next-btn')?.addEventListener('click', () => {
+        const todayIso = calTodayIso();
+        const upcoming = getAllCalendarItems().filter((it) => it.date >= todayIso);
+        const nextMatch = upcoming.find((it) => it.type === 'match') || upcoming[0] || getAllCalendarItems()[0];
+        if (!nextMatch) {
+          showToast('Add a match or event on the Calendar first!');
+          return;
+        }
+        openCalRemindModal(nextMatch);
+      });
+      document.getElementById('cal-remind-report')?.addEventListener('change', (e) => {
+        if (!calRemindUi.item) return;
+        const msgEl = document.getElementById('cal-remind-msg');
+        if (msgEl) msgEl.value = buildReminderMessage(calRemindUi.item, e.target.value || '');
+      });
+      document.getElementById('cal-remind-copy-group')?.addEventListener('click', async () => {
+        const text = (document.getElementById('cal-remind-msg')?.value || '').trim();
+        if (!text) return;
+        try {
+          await navigator.clipboard.writeText(text);
+          showToast('Copied message for WhatsApp Group!');
+        } catch (e) {
+          showToast('Select & copy the message box manually.');
+        }
+      });
+      document.getElementById('cal-remind-sync-btn')?.addEventListener('click', async (e) => {
+        const btn = e.currentTarget;
+        if (!authState.usingServer || !authState.user) {
+          showToast('Sign in to sync Google Sheet.');
+          return;
+        }
+        btn.disabled = true;
+        btn.textContent = 'Syncing...';
+        try {
+          const res = await fetch('/api/players/sync-sheet', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: '{}',
+          });
+          const data = await res.json();
+          if (!res.ok) throw new Error(data.error || 'Sheet sync failed.');
+          if (Array.isArray(data.players)) {
+            playerProfiles = {};
+            data.players.forEach((p) => { playerProfiles[p.id] = p; });
+          }
+          renderCalRemindList();
+          showToast(`Synced sheet! Updated ${data.updated ?? 0} players.`);
+        } catch (err) {
+          showToast(err.message || 'Could not sync Google Sheet.');
+        } finally {
+          btn.disabled = false;
+          btn.textContent = 'Sync Sheet';
+        }
+      });
+      document.getElementById('cal-remind-fit-btn')?.addEventListener('click', () => {
+        calRemindUi.fitOnly = true;
+        renderCalRemindList();
+      });
+      document.getElementById('cal-remind-all-btn')?.addEventListener('click', () => {
+        calRemindUi.fitOnly = false;
+        renderCalRemindList();
+      });
+      document.getElementById('cal-remind-reset-sent')?.addEventListener('click', () => {
+        if (!calRemindUi.item) return;
+        const m = loadRemindSentMap();
+        delete m[calRemindUi.item.id];
+        saveRemindSentMap(m);
+        renderCalRemindList();
+        showToast('Reset sent checkmarks for this event.');
       });
 
       renderCalendar();

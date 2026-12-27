@@ -33,6 +33,7 @@ export default function CalendarView() {
                 <div className="cal-actions">
                   <button id="cal-add-btn" className="btn btn-primary" type="button" style={{ height: '35px', padding: '0 14px', whiteSpace: 'nowrap' }}>+ Add Event</button>
                   <button id="cal-fx-sched-btn" className="tool-btn" type="button" style={{ height: '35px', padding: '0 12px', whiteSpace: 'nowrap' }}>Schedule MSL Fixtures</button>
+                  <button id="cal-remind-next-btn" className="tool-btn wa-remind-trigger" type="button" style={{ height: '35px', padding: '0 12px', whiteSpace: 'nowrap' }}>Remind Squad</button>
                   <button id="cal-copy-btn" className="tool-btn" type="button" style={{ height: '35px', padding: '0 11px', whiteSpace: 'nowrap' }}>Copy WhatsApp</button>
                   <button id="cal-ics-btn" className="tool-btn" type="button" style={{ height: '35px', padding: '0 11px', whiteSpace: 'nowrap' }}>Export .ics</button>
                 </div>
@@ -149,6 +150,52 @@ export default function CalendarView() {
                 <button id="cal-fx-modal-cancel" className="tool-btn" type="button" style={{ height: '35px', padding: '0 13px' }}>Close</button>
                 <button id="cal-fx-modal-save" className="btn btn-primary" type="button" style={{ height: '35px', padding: '0 16px' }}>Save Fixture Dates</button>
               </div>
+            </div>
+          </div>
+
+          {/* WhatsApp Remind Squad Modal */}
+          <div id="cal-remind-modal" className="cal-modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="cal-remind-title">
+            <div className="cal-modal is-wide">
+              <div style={{ display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between', gap: '10px' }}>
+                <div>
+                  <h3 id="cal-remind-title" style={{ fontSize: '16px', fontWeight: '900', color: '#f8fafc' }}>Remind Squad on WhatsApp</h3>
+                  <p id="cal-remind-sub" style={{ fontSize: '11.5px', color: 'var(--text-muted)', marginTop: '2px' }}>Tap WhatsApp beside each player to open a pre-filled chat (free, no API setup).</p>
+                </div>
+                <button id="cal-remind-close" className="tool-btn" type="button" style={{ height: '28px', padding: '0 10px' }}>&times;</button>
+              </div>
+
+              <div className="cal-remind-controls">
+                <label className="ps-field-label" style={{ flex: '1', minWidth: '170px' }}>
+                  Reporting Time Note
+                  <select id="cal-remind-report" className="profile-input" style={{ height: '34px' }} defaultValue="60 min before">
+                    <option value="">None</option>
+                    <option value="30 min before">30 min before kickoff</option>
+                    <option value="45 min before">45 min before kickoff</option>
+                    <option value="60 min before">60 min before kickoff</option>
+                    <option value="90 min before">90 min before kickoff</option>
+                  </select>
+                </label>
+                <button id="cal-remind-copy-group" className="btn wa-green-btn" type="button" style={{ height: '34px', padding: '0 14px', whiteSpace: 'nowrap' }}>Copy for Group</button>
+                <button id="cal-remind-sync-btn" className="tool-btn" type="button" style={{ height: '34px', padding: '0 12px', whiteSpace: 'nowrap' }}>Sync Sheet</button>
+              </div>
+
+              <label className="ps-field-label">
+                Message (editable before sending)
+                <textarea id="cal-remind-msg" className="ps-textarea" style={{ minHeight: '96px', fontSize: '12.5px' }}></textarea>
+              </label>
+
+              <div className="cal-remind-bar">
+                <div className="pb-filters">
+                  <button id="cal-remind-fit-btn" className="sp-chip is-active" type="button">FIT Only</button>
+                  <button id="cal-remind-all-btn" className="sp-chip" type="button">All Squad</button>
+                </div>
+                <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
+                  <span id="cal-remind-progress" style={{ fontSize: '11.5px', fontWeight: '700', color: '#6ee7b7' }}>0 sent</span>
+                  <button id="cal-remind-reset-sent" className="tool-btn" type="button" style={{ height: '26px', padding: '0 9px', fontSize: '10.5px' }}>Reset Sent</button>
+                </div>
+              </div>
+
+              <div id="cal-remind-list" className="cal-remind-list"></div>
             </div>
           </div>
     </>

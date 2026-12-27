@@ -400,6 +400,9 @@ export default async function handler(req, res) {
         defending: clampStat(data.defending, existing.defending),
         stamina: clampStat(data.stamina, existing.stamina),
         notes: String(data.notes ?? existing.notes).trim().slice(0, 400),
+        contact: 'contact' in data
+          ? String(data.contact ?? '').replace(/[^\d+\-\s()]/g, '').trim().slice(0, 32)
+          : (existing.contact ?? ''),
         updated_by: user.display_name,
         updated_at: nowIso,
       };
