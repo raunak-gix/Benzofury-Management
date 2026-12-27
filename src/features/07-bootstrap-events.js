@@ -208,9 +208,13 @@
         btn.disabled = true;
         btn.textContent = 'Syncing...';
         try {
+          const pushHdr = typeof getOwnPushEndpoint === 'function' ? getOwnPushEndpoint() : '';
           const res = await fetch('/api/players/sync-sheet', {
             method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
+            headers: {
+              'Content-Type': 'application/json',
+              ...(pushHdr ? { 'X-Push-Endpoint': pushHdr } : {}),
+            },
             body: '{}',
           });
           const data = await res.json();
@@ -218,6 +222,14 @@
           if (Array.isArray(data.players)) {
             playerProfiles = {};
             data.players.forEach((p) => { playerProfiles[p.id] = p; });
+          }
+          if (data.updated > 0) {
+            const actor = (authState.user && authState.user.displayName) || 'A coach';
+            rtBroadcast('players', {
+              clientId: CLIENT_ID,
+              title: 'Squad Updated (Sheet Sync)',
+              body: `${actor} synced Google Sheet (${data.updated} player${data.updated === 1 ? '' : 's'} updated).`,
+            });
           }
           applyPlayerNameSync();
           renderPitch();

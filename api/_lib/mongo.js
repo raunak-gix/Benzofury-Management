@@ -61,6 +61,7 @@ async function ensureIndexes(db) {
     db.collection('practice_sessions').createIndex({ id: 1 }, { unique: true }),
     db.collection('practice_sessions').createIndex({ sort_order: 1, created_at: 1 }),
     db.collection('edit_log').createIndex({ id: -1 }),
+    db.collection('push_subscriptions').createIndex({ endpoint: 1 }, { unique: true }),
   ]);
 }
 

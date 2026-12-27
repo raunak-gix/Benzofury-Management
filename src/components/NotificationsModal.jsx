@@ -19,6 +19,7 @@ export default function NotificationsModal() {
 
             <div style={{ display: 'flex', flexDirection: 'column', gap: '6px' }}>
               <label className="notif-pref-row"><span><strong>Match &amp; Calendar Reminders</strong><br /><span style={{ fontSize: '10.5px', color: 'var(--text-muted)' }}>1 hr before kickoff/events (works offline on Android APK)</span></span><input id="notif-pref-reminders" type="checkbox" /></label>
+              <label className="notif-pref-row"><span><strong>Squad &amp; Availability Alerts</strong><br /><span style={{ fontSize: '10.5px', color: 'var(--text-muted)' }}>When a player is marked FIT / INJURED / DOUBTFUL or edited</span></span><input id="notif-pref-players" type="checkbox" /></label>
               <label className="notif-pref-row"><span><strong>Lineup &amp; Board Updates</strong><br /><span style={{ fontSize: '10.5px', color: 'var(--text-muted)' }}>When a teammate saves a formation or lineup</span></span><input id="notif-pref-board" type="checkbox" /></label>
               <label className="notif-pref-row"><span><strong>Practice Session Slides</strong><br /><span style={{ fontSize: '10.5px', color: 'var(--text-muted)' }}>When someone saves a new training slide</span></span><input id="notif-pref-practice" type="checkbox" /></label>
               <label className="notif-pref-row"><span><strong>Calendar Changes</strong><br /><span style={{ fontSize: '10.5px', color: 'var(--text-muted)' }}>When matches or dates are added/updated</span></span><input id="notif-pref-calendar" type="checkbox" /></label>

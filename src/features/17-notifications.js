@@ -9,12 +9,63 @@
         const p = JSON.parse(localStorage.getItem(NOTIF_PREFS_KEY) || '{}');
         return {
           reminders: p.reminders !== false,
+          players: p.players !== false,
           board: p.board !== false,
           practice: p.practice !== false,
           calendar: p.calendar !== false,
         };
       } catch (e) {
-        return { reminders: true, board: true, practice: true, calendar: true };
+        return { reminders: true, players: true, board: true, practice: true, calendar: true };
+      }
+    }
+
+    let _ownPushEndpoint = '';
+    function getOwnPushEndpoint() {
+      return _ownPushEndpoint || '';
+    }
+
+    function urlBase64ToUint8Array(base64String) {
+      const padding = '='.repeat((4 - (base64String.length % 4)) % 4);
+      const base64 = (base64String + padding).replace(/-/g, '+').replace(/_/g, '/');
+      const rawData = atob(base64);
+      const out = new Uint8Array(rawData.length);
+      for (let i = 0; i < rawData.length; i++) out[i] = rawData.charCodeAt(i);
+      return out;
+    }
+
+    async function syncWebPushSubscription({ silent = true } = {}) {
+      try {
+        if (!authState || !authState.usingServer || !authState.user) return false;
+        if (!('serviceWorker' in navigator) || !('PushManager' in window)) return false;
+        if (typeof Notification === 'undefined' || Notification.permission !== 'granted') return false;
+
+        const keyRes = await fetch('/api/push/public-key');
+        if (!keyRes.ok) return false;
+        const keyData = await keyRes.json();
+        if (!keyData || !keyData.configured || !keyData.publicKey) return false;
+
+        const reg = await navigator.serviceWorker.ready;
+        let sub = await reg.pushManager.getSubscription();
+        if (!sub) {
+          sub = await reg.pushManager.subscribe({
+            userVisibleOnly: true,
+            applicationServerKey: urlBase64ToUint8Array(keyData.publicKey),
+          });
+        }
+        const subJson = sub.toJSON();
+        _ownPushEndpoint = sub.endpoint || '';
+        const saveRes = await fetch('/api/push/subscribe', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ subscription: subJson }),
+        });
+        if (saveRes.ok && !silent) {
+          showToast('Closed-app push alerts enabled for this device!');
+        }
+        return saveRes.ok;
+      } catch (e) {
+        if (!silent) showToast('Could not enable background push on this browser.');
+        return false;
       }
     }
     function saveNotifPrefs(prefs) {
@@ -161,7 +212,7 @@
         enableBtn.disabled = perm === 'granted';
       }
 
-      ['reminders', 'board', 'practice', 'calendar'].forEach((k) => {
+      ['reminders', 'players', 'board', 'practice', 'calendar'].forEach((k) => {
         const chk = document.getElementById(`notif-pref-${k}`);
         if (chk) chk.checked = prefs[k] !== false;
       });
@@ -231,6 +282,7 @@
             const res = await Notification.requestPermission();
             renderNotifModal();
             if (res === 'granted') {
+              await syncWebPushSubscription({ silent: false });
               pushClubNotification('reminders', 'Benzofury FC Alerts On!', 'You will now receive match reminders & team updates.', 'calendar', { force: true });
             }
           } catch (e) {}
@@ -239,13 +291,22 @@
         }
       });
 
-      document.getElementById('notif-test-btn')?.addEventListener('click', () => {
+      document.getElementById('notif-test-btn')?.addEventListener('click', async () => {
         pushClubNotification('reminders', 'Benzofury FC Test Alert', 'Notifications are working on this device! Ready for MSL 2027.', 'calendar', { force: true });
         renderNotifModal();
         showToast('Sent test notification!');
+        if (authState.usingServer && authState.user) {
+          try {
+            await fetch('/api/push/test', {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({ endpoint: getOwnPushEndpoint() }),
+            });
+          } catch (e) {}
+        }
       });
 
-      ['reminders', 'board', 'practice', 'calendar'].forEach((k) => {
+      ['reminders', 'players', 'board', 'practice', 'calendar'].forEach((k) => {
         document.getElementById(`notif-pref-${k}`)?.addEventListener('change', (e) => {
           const prefs = loadNotifPrefs();
           prefs[k] = Boolean(e.target.checked);
@@ -260,4 +321,6 @@
       });
 
       updateNotifBadge();
+      // Keep Web Push subscription fresh when already granted
+      setTimeout(() => { syncWebPushSubscription({ silent: true }); }, 1800);
     }

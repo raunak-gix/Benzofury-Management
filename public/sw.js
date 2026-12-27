@@ -1,4 +1,4 @@
-const CACHE_NAME = 'benzofury-pwa-v3';
+const CACHE_NAME = 'benzofury-pwa-v4';
 const STATIC_ASSETS = [
   '/',
   '/index.html',
@@ -65,6 +65,36 @@ self.addEventListener('fetch', (event) => {
         })
         .catch(() => cached);
       return cached || networkFetch;
+    })
+  );
+});
+
+// Real closed-app Web Push notifications (VAPID)
+self.addEventListener('push', (event) => {
+  let payload = {
+    title: 'Benzofury FC',
+    body: 'New team update available.',
+    page: 'studio',
+    url: '/',
+    tag: 'bf-update',
+  };
+  if (event.data) {
+    try {
+      const parsed = event.data.json();
+      if (parsed && typeof parsed === 'object') payload = { ...payload, ...parsed };
+    } catch {
+      const txt = event.data.text();
+      if (txt) payload.body = txt;
+    }
+  }
+  event.waitUntil(
+    self.registration.showNotification(payload.title || 'Benzofury FC', {
+      body: payload.body || 'New team update.',
+      icon: '/icons/icon-192.png',
+      badge: '/icons/icon-192.png',
+      tag: payload.tag || 'bf-update',
+      renotify: true,
+      data: { url: payload.url || '/', page: payload.page || 'studio' },
     })
   );
 });

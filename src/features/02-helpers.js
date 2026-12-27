@@ -430,9 +430,14 @@
       updateSyncPill('saving');
       try {
         const boardSnapshot = serializeBoardState();
+        const pushHdr = typeof getOwnPushEndpoint === 'function' ? getOwnPushEndpoint() : '';
         const res = await fetch('/api/state', {
           method: 'PUT',
-          headers: { 'Content-Type': 'application/json', 'X-Client-Id': CLIENT_ID },
+          headers: {
+            'Content-Type': 'application/json',
+            'X-Client-Id': CLIENT_ID,
+            ...(pushHdr ? { 'X-Push-Endpoint': pushHdr } : {}),
+          },
           body: JSON.stringify({ state: boardSnapshot, action: actionText }),
         });
         if (res.status === 401) {
@@ -687,9 +692,20 @@
           es.addEventListener('live_draw', (ev) => {
             try { applyLiveDraw(JSON.parse(ev.data)); } catch (e) {}
           });
-          es.addEventListener('players', () => {
+          es.addEventListener('players', (ev) => {
             if (!editingPlayerId) fetchPlayerProfiles();
             fetchEditLog();
+            try {
+              const body = ev && ev.data ? JSON.parse(ev.data) : {};
+              if (body?.clientId !== CLIENT_ID && typeof pushClubNotification === 'function') {
+                pushClubNotification(
+                  'players',
+                  body?.title || 'Squad Updated',
+                  body?.body || 'A teammate updated a player profile or availability.',
+                  'studio',
+                );
+              }
+            } catch (e) {}
           });
           es.addEventListener('archive', () => { fetchArchive(); });
           es.addEventListener('practice', () => {
@@ -748,6 +764,14 @@
                 else if (evType === 'players') {
                   if (!editingPlayerId) fetchPlayerProfiles();
                   fetchEditLog();
+                  if (body?.clientId !== CLIENT_ID && typeof pushClubNotification === 'function') {
+                    pushClubNotification(
+                      'players',
+                      body?.title || 'Squad Updated',
+                      body?.body || 'A teammate updated a player profile or availability.',
+                      'studio',
+                    );
+                  }
                 } else if (evType === 'archive') fetchArchive();
                 else if (evType === 'practice') {
                   if (typeof fetchPracticeSessions === 'function') fetchPracticeSessions({ preserveDraft: true });

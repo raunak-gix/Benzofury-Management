@@ -53,6 +53,12 @@ import {
   callGemini,
   callGeminiWithTools,
 } from './_lib/aiCoach.js';
+import {
+  getVapidPublicKey,
+  isPushConfigured,
+  normalizePushSubscription,
+  sendWebPushToAll,
+} from './_lib/push.js';
 
 export const config = {
   api: {
@@ -314,6 +320,27 @@ export default async function handler(req, res) {
         last_action: action,
       };
       await db.collection('board_state').updateOne({ id: 1 }, { $set: updated }, { upsert: true });
+      const excludeEndpoint = String(req.headers['x-push-endpoint'] || '').trim();
+      const isCal = /calendar|fixture|scheduled/i.test(action);
+      const isLineupNoise = /auto-save|note|drawing|ink|reset/i.test(action);
+      if (isCal || !isLineupNoise) {
+        const shouldSend = await (async () => {
+          if (isCal) return true;
+          const gate = await db.collection('counters').findOne({ _id: 'push_board_last' });
+          const nowMs = Date.now();
+          if (gate && nowMs - Number(gate.ts || 0) < 25000) return false;
+          await db.collection('counters').updateOne({ _id: 'push_board_last' }, { $set: { ts: nowMs } }, { upsert: true });
+          return true;
+        })();
+        if (shouldSend) {
+          await sendWebPushToAll(db, {
+            category: isCal ? 'calendar' : 'board',
+            title: isCal ? 'Calendar Updated' : 'Lineup Updated',
+            body: `${user.display_name}: ${action}`,
+            page: isCal ? 'calendar' : 'studio',
+          }, { excludeEndpoint }).catch(() => {});
+        }
+      }
       return sendJson(res, 200, { meta: serializeMeta(updated) });
     }
 
@@ -339,9 +366,76 @@ export default async function handler(req, res) {
       return sendJson(res, 200, { players: rows.map(serializePlayer) });
     }
 
+    // GET /push/public-key
+    if (method === 'GET' && route === '/push/public-key') {
+      return sendJson(res, 200, {
+        configured: isPushConfigured(),
+        publicKey: getVapidPublicKey(),
+      });
+    }
+
+    // POST /push/subscribe
+    if (method === 'POST' && route === '/push/subscribe') {
+      const data = await readJsonBody(req, res);
+      if (!data) return;
+      const sub = normalizePushSubscription(data.subscription);
+      if (!sub) return sendJson(res, 400, { error: 'Invalid push subscription.' });
+      await db.collection('push_subscriptions').updateOne(
+        { endpoint: sub.endpoint },
+        {
+          $set: {
+            endpoint: sub.endpoint,
+            keys: sub.keys,
+            user_id: user.id,
+            username: user.display_name,
+            updated_at: new Date().toISOString(),
+          },
+        },
+        { upsert: true },
+      );
+      return sendJson(res, 200, { ok: true, configured: isPushConfigured() });
+    }
+
+    // POST /push/unsubscribe
+    if (method === 'POST' && route === '/push/unsubscribe') {
+      const data = await readJsonBody(req, res);
+      if (!data) return;
+      const endpoint = String(data.endpoint || '').trim();
+      if (endpoint) {
+        await db.collection('push_subscriptions').deleteOne({ endpoint });
+      }
+      return sendJson(res, 200, { ok: true });
+    }
+
+    // POST /push/test
+    if (method === 'POST' && route === '/push/test') {
+      if (!isPushConfigured()) {
+        return sendJson(res, 200, { ok: false, configured: false, sent: 0, error: 'VAPID keys not configured on server yet.' });
+      }
+      const data = await readJsonBody(req, res);
+      const endpoint = String(data?.endpoint || '').trim();
+      const result = await sendWebPushToAll(db, {
+        category: 'reminders',
+        title: 'Benzofury FC Push Test',
+        body: `${user.display_name} tested closed-app push notifications!`,
+        page: 'studio',
+        tag: `bf-test-${Date.now()}`,
+      }, { excludeEndpoint: '' });
+      return sendJson(res, 200, { ...result, hasEndpoint: Boolean(endpoint) });
+    }
+
     // POST /players/sync-sheet
     if (method === 'POST' && route === '/players/sync-sheet') {
       const result = await syncPlayersFromSheet(db, user.display_name);
+      if (result.updated > 0) {
+        const excludeEndpoint = String(req.headers['x-push-endpoint'] || '').trim();
+        await sendWebPushToAll(db, {
+          category: 'players',
+          title: 'Squad Updated (Sheet Sync)',
+          body: `${user.display_name} synced Google Sheet (${result.updated} player${result.updated === 1 ? '' : 's'} updated).`,
+          page: 'studio',
+        }, { excludeEndpoint }).catch(() => {});
+      }
       return sendJson(res, 200, result);
     }
 
@@ -407,6 +501,18 @@ export default async function handler(req, res) {
         updated_at: nowIso,
       };
       await db.collection('players').updateOne({ id: playerId }, { $set: patch });
+      const excludeEndpoint = String(req.headers['x-push-endpoint'] || '').trim();
+      const oldAvail = String(existing.availability || 'FIT').toUpperCase();
+      const availChanged = oldAvail !== availability;
+      await sendWebPushToAll(db, {
+        category: 'players',
+        title: availChanged ? `${fullName} is now ${availability}` : `${fullName} Profile Updated`,
+        body: availChanged
+          ? `${user.display_name} changed ${fullName} from ${oldAvail} to ${availability}.`
+          : `${user.display_name} updated ${fullName}'s profile (${specificRole || primaryPos}).`,
+        page: 'studio',
+        tag: `bf-player-${playerId}`,
+      }, { excludeEndpoint }).catch(() => {});
       return sendJson(res, 200, { player: serializePlayer({ ...existing, ...patch }) });
     }
 
@@ -511,6 +617,12 @@ export default async function handler(req, res) {
         updated_at: nowIso,
       };
       await db.collection('practice_sessions').insertOne(doc);
+      await sendWebPushToAll(db, {
+        category: 'practice',
+        title: 'New Practice Slide Added',
+        body: `${user.display_name} saved "${title}".`,
+        page: 'practice',
+      }, { excludeEndpoint: String(req.headers['x-push-endpoint'] || '').trim() }).catch(() => {});
       return sendJson(res, 201, { session: serializePracticeSession(doc) });
     }
 
@@ -548,6 +660,12 @@ export default async function handler(req, res) {
       };
       await db.collection('practice_sessions').updateOne({ id: sid }, { $set: patch });
       if (removedFiles.length > 0) await gridDeleteMany(removedFiles);
+      await sendWebPushToAll(db, {
+        category: 'practice',
+        title: 'Practice Slide Updated',
+        body: `${user.display_name} updated "${patch.title}".`,
+        page: 'practice',
+      }, { excludeEndpoint: String(req.headers['x-push-endpoint'] || '').trim() }).catch(() => {});
       return sendJson(res, 200, { session: serializePracticeSession({ ...ex, ...patch }) });
     }
 
@@ -564,6 +682,12 @@ export default async function handler(req, res) {
         .filter(Boolean);
       await db.collection('practice_sessions').deleteOne({ id: sid });
       if (toDelete.length > 0) await gridDeleteMany(toDelete);
+      await sendWebPushToAll(db, {
+        category: 'practice',
+        title: 'Practice Slide Removed',
+        body: `${user.display_name} deleted "${ex.title || 'a practice slide'}".`,
+        page: 'practice',
+      }, { excludeEndpoint: String(req.headers['x-push-endpoint'] || '').trim() }).catch(() => {});
       return sendJson(res, 200, { ok: true });
     }
 

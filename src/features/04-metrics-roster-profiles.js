@@ -565,16 +565,32 @@
 
       const btn = document.getElementById('prof-save-btn');
       btn.disabled = true;
+      const prevAvail = String(playerProfiles[editingPlayerId]?.availability || 'FIT').toUpperCase();
+      const nextAvail = String(payload.availability || 'FIT').toUpperCase();
       try {
         if (authState.usingServer && authState.user) {
+          const pushHdr = typeof getOwnPushEndpoint === 'function' ? getOwnPushEndpoint() : '';
           const res = await fetch(`/api/players/${encodeURIComponent(editingPlayerId)}`, {
             method: 'PUT',
-            headers: { 'Content-Type': 'application/json' },
+            headers: {
+              'Content-Type': 'application/json',
+              ...(pushHdr ? { 'X-Push-Endpoint': pushHdr } : {}),
+            },
             body: JSON.stringify(payload),
           });
           const data = await res.json();
           if (!res.ok) throw new Error(data.error || 'Could not save player profile.');
           playerProfiles[editingPlayerId] = data.player;
+          const actor = (authState.user && authState.user.displayName) || 'A coach';
+          const dispName = data.player?.fullName || payload.fullName || payload.name;
+          rtBroadcast('players', {
+            playerId: editingPlayerId,
+            clientId: CLIENT_ID,
+            title: prevAvail !== nextAvail ? `${dispName} is now ${nextAvail}` : `${dispName} Profile Updated`,
+            body: prevAvail !== nextAvail
+              ? `${actor} changed ${dispName} from ${prevAvail} to ${nextAvail}.`
+              : `${actor} updated ${dispName}'s profile (${payload.specificRole || payload.pos}).`,
+          });
         } else {
           playerProfiles[editingPlayerId] = { id: editingPlayerId, ...payload };
         }
