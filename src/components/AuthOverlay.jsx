@@ -44,6 +44,12 @@ export default function AuthOverlay() {
               <button id="auth-submit" className="auth-submit" type="submit">Create Account &amp; Open Board</button>
             </form>
 
+            <div id="auth-google-wrap" className="auth-google-wrap" aria-hidden="true">
+              <div className="auth-divider"><span>or</span></div>
+              <div id="auth-google-btn" className="auth-google-btn"></div>
+              <p id="auth-google-note" className="auth-google-note"></p>
+            </div>
+
             <p className="auth-footer">
               Credentials are saved securely in the cloud database. Every change is preserved so the next user starts right from the last saved stage.
             </p>

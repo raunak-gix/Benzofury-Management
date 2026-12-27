@@ -1218,6 +1218,107 @@
       bindUsersModal();
     }
 
+    let googleGsiLoaded = false;
+    let googleGsiInitializedFor = '';
+
+    function isEmbeddedWebView() {
+      const ua = navigator.userAgent || '';
+      return /; wv\)|\bWebView\b|FBAN|FBAV|Instagram/i.test(ua);
+    }
+
+    async function handleGoogleCredential(response) {
+      if (!response || !response.credential) {
+        setAuthError('Google sign-in did not return a credential.');
+        return;
+      }
+      setAuthError('');
+      const remember = Boolean(document.getElementById('auth-remember')?.checked);
+      try {
+        const res = await fetch('/api/auth/google', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ credential: response.credential, remember }),
+        });
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.error || 'Google sign-in failed.');
+
+        authState.user = data.user;
+        authState.hasUsers = true;
+        historyStack = [];
+        document.getElementById('undo-btn').disabled = true;
+        selectedSlotId = null;
+        selectedSubIdx = null;
+        updateUserHeader();
+        hideAuthOverlay();
+        await loadSharedStateFromServer(false);
+        restoreUiView();
+        applyRoleUI();
+        startMetaPolling();
+      } catch (err) {
+        setAuthError(err.message || 'Google sign-in failed.');
+      }
+    }
+
+    function renderGoogleSignInButton(clientId) {
+      const wrap = document.getElementById('auth-google-wrap');
+      const btnHost = document.getElementById('auth-google-btn');
+      const note = document.getElementById('auth-google-note');
+      if (!wrap || !btnHost || !clientId) return;
+      wrap.classList.add('is-visible');
+      wrap.setAttribute('aria-hidden', 'false');
+
+      if (isEmbeddedWebView()) {
+        btnHost.style.display = 'none';
+        if (note) {
+          note.textContent = 'Google Sign-In works in your browser; inside the mobile app, use username & password.';
+          note.classList.add('is-visible');
+        }
+        return;
+      }
+
+      const mountGsi = () => {
+        if (!window.google || !window.google.accounts || !window.google.accounts.id) return;
+        if (googleGsiInitializedFor !== clientId) {
+          window.google.accounts.id.initialize({
+            client_id: clientId,
+            callback: handleGoogleCredential,
+            auto_select: false,
+            cancel_on_tap_outside: true,
+          });
+          googleGsiInitializedFor = clientId;
+        }
+        btnHost.innerHTML = '';
+        window.google.accounts.id.renderButton(btnHost, {
+          theme: 'filled_black',
+          size: 'large',
+          type: 'standard',
+          shape: 'pill',
+          text: 'continue_with',
+          width: 320,
+        });
+      };
+
+      if (googleGsiLoaded && window.google?.accounts?.id) {
+        mountGsi();
+        return;
+      }
+      const existing = document.querySelector('script[data-gsi="1"]');
+      if (existing) {
+        existing.addEventListener('load', mountGsi, { once: true });
+        return;
+      }
+      const script = document.createElement('script');
+      script.src = 'https://accounts.google.com/gsi/client';
+      script.async = true;
+      script.defer = true;
+      script.dataset.gsi = '1';
+      script.addEventListener('load', () => {
+        googleGsiLoaded = true;
+        mountGsi();
+      });
+      document.head.appendChild(script);
+    }
+
     async function initAuthAndApp() {
       if (!boardEventsBound) {
         bindEvents();
@@ -1237,6 +1338,7 @@
         const res = await fetch('/api/auth/status', { cache: 'no-store' });
         const data = await res.json();
         authState.hasUsers = Boolean(data.hasUsers);
+        if (data.googleClientId) renderGoogleSignInButton(data.googleClientId);
         if (data.user) {
           authState.user = data.user;
           updateUserHeader();

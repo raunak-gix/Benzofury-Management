@@ -89,6 +89,8 @@ export default async function handler(req, res) {
   try {
     const db = await getDb();
 
+    const getGoogleClientId = () => String(process.env.GOOGLE_CLIENT_ID || '').trim();
+
     // GET /auth/status
     if (method === 'GET' && route === '/auth/status') {
       const userCount = await db.collection('users').countDocuments();
@@ -97,6 +99,7 @@ export default async function handler(req, res) {
       return sendJson(res, 200, {
         hasUsers: userCount > 0,
         userCount,
+        googleClientId: getGoogleClientId(),
         user: user ? serializeUser(user) : null,
         meta: user && metaRow ? serializeMeta(metaRow) : null,
       });
@@ -190,6 +193,103 @@ export default async function handler(req, res) {
         res,
         200,
         { user: serializeUser(row) },
+        { 'Set-Cookie': makeSessionCookie(req, token, remember) },
+      );
+    }
+
+    // POST /auth/google (Google Identity Services ID token verification)
+    if (method === 'POST' && route === '/auth/google') {
+      const clientId = getGoogleClientId();
+      if (!clientId) {
+        return sendJson(res, 503, { error: 'Google Sign-In is not configured on this server.' });
+      }
+      const data = await readJsonBody(req, res);
+      if (!data) return;
+      const credential = String(data.credential ?? '').trim();
+      const remember = data.remember !== false;
+      if (!credential) {
+        return sendJson(res, 400, { error: 'Missing Google credential token.' });
+      }
+
+      let gPayload = null;
+      try {
+        const gRes = await fetch(
+          `https://oauth2.googleapis.com/tokeninfo?id_token=${encodeURIComponent(credential)}`,
+          { method: 'GET' },
+        );
+        if (!gRes.ok) {
+          return sendJson(res, 401, { error: 'Invalid or expired Google token.' });
+        }
+        gPayload = await gRes.json();
+      } catch (e) {
+        return sendJson(res, 502, { error: 'Could not verify token with Google. Please try again.' });
+      }
+
+      const issOk = gPayload.iss === 'accounts.google.com' || gPayload.iss === 'https://accounts.google.com';
+      const audOk = gPayload.aud === clientId;
+      const expOk = Number(gPayload.exp || 0) > Math.floor(Date.now() / 1000);
+      const verified = gPayload.email_verified === 'true' || gPayload.email_verified === true;
+      const email = String(gPayload.email || '').trim().toLowerCase();
+      const sub = String(gPayload.sub || '').trim();
+      if (!issOk || !audOk || !expOk || !verified || !email || !sub) {
+        return sendJson(res, 401, { error: 'Google account verification failed.' });
+      }
+
+      let userDoc = await db.collection('users').findOne({ google_sub: sub });
+      const nowIso = new Date().toISOString();
+      let actionLabel = 'Signed in with Google';
+
+      if (!userDoc) {
+        const byEmail = await db.collection('users').findOne({ emailLower: email });
+        if (byEmail) {
+          await db.collection('users').updateOne(
+            { id: byEmail.id },
+            { $set: { google_sub: sub, email, emailLower: email } },
+          );
+          userDoc = { ...byEmail, google_sub: sub, email, emailLower: email };
+        }
+      }
+
+      if (!userDoc) {
+        const rawBase = String(gPayload.name || email.split('@')[0] || 'User')
+          .replace(/[^A-Za-z0-9 ._-]/g, '')
+          .replace(/\s+/g, ' ')
+          .trim()
+          .slice(0, 20);
+        const baseName = rawBase.length >= 2 ? rawBase : 'Google User';
+        let displayName = baseName;
+        let suffix = 2;
+        while (await db.collection('users').findOne({ usernameLower: displayName.toLowerCase() }, { projection: { _id: 1 } })) {
+          const tail = ` ${suffix++}`;
+          displayName = baseName.slice(0, Math.max(2, 24 - tail.length)) + tail;
+        }
+        const existingCount = await db.collection('users').countDocuments();
+        const role = existingCount === 0 ? 'admin' : 'viewer';
+        const { saltHex, hashHex } = hashPassword(randomHex(32));
+        const id = await getNextSeq(db, 'users');
+        userDoc = {
+          id,
+          username: displayName,
+          usernameLower: displayName.toLowerCase(),
+          display_name: displayName,
+          email,
+          emailLower: email,
+          google_sub: sub,
+          role,
+          password_salt: saltHex,
+          password_hash: hashHex,
+          created_at: nowIso,
+        };
+        await db.collection('users').insertOne(userDoc);
+        actionLabel = 'Registered via Google';
+      }
+
+      const token = await createSession(db, userDoc.id, remember);
+      await logAuthEvent(db, userDoc.id, userDoc.display_name, actionLabel, nowIso);
+      return sendJson(
+        res,
+        200,
+        { user: serializeUser(userDoc), hasUsers: true },
         { 'Set-Cookie': makeSessionCookie(req, token, remember) },
       );
     }

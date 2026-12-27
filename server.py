@@ -21,6 +21,8 @@ import secrets
 import sqlite3
 import threading
 import time
+import urllib.error
+import urllib.parse
 import urllib.request
 from datetime import datetime, timedelta, timezone
 from http import HTTPStatus
@@ -334,6 +336,10 @@ def init_db() -> None:
             user_cols = {r["name"] for r in conn.execute("PRAGMA table_info(users)").fetchall()}
             if "role" not in user_cols:
                 conn.execute("ALTER TABLE users ADD COLUMN role TEXT NOT NULL DEFAULT 'viewer'")
+            if "email" not in user_cols:
+                conn.execute("ALTER TABLE users ADD COLUMN email TEXT")
+            if "google_sub" not in user_cols:
+                conn.execute("ALTER TABLE users ADD COLUMN google_sub TEXT")
             admin_cnt = conn.execute("SELECT COUNT(*) FROM users WHERE role = 'admin'").fetchone()[0]
             if admin_cnt == 0:
                 first_u = conn.execute("SELECT id FROM users ORDER BY id ASC LIMIT 1").fetchone()
@@ -1064,6 +1070,7 @@ class TacticalStudioHandler(BaseHTTPRequestHandler):
                 {
                     "hasUsers": user_count > 0,
                     "userCount": int(user_count),
+                    "googleClientId": os.environ.get("GOOGLE_CLIENT_ID", "").strip(),
                     "user": serialize_user(user) if user else None,
                     "meta": serialize_meta(meta_row) if user and meta_row else None,
                 },
@@ -1502,6 +1509,103 @@ class TacticalStudioHandler(BaseHTTPRequestHandler):
                 finally:
                     conn.close()
             self.send_json(HTTPStatus.CREATED, {"coach": serialize_coach(row)})
+            return
+
+        if path == "/api/auth/google":
+            client_id = os.environ.get("GOOGLE_CLIENT_ID", "").strip()
+            if not client_id:
+                self.send_json(HTTPStatus.SERVICE_UNAVAILABLE, {"error": "Google Sign-In is not configured on this server."})
+                return
+            data, err = self.read_json_body()
+            if err:
+                self.send_json(err[0], {"error": err[1]})
+                return
+            credential = str(data.get("credential", "")).strip()
+            remember = bool(data.get("remember", True))
+            if not credential:
+                self.send_json(HTTPStatus.BAD_REQUEST, {"error": "Missing Google credential token."})
+                return
+            try:
+                verify_url = "https://oauth2.googleapis.com/tokeninfo?id_token=" + urllib.parse.quote(credential, safe="")
+                with urllib.request.urlopen(verify_url, timeout=8) as resp:
+                    g_payload = json.loads(resp.read().decode("utf-8"))
+            except urllib.error.HTTPError:
+                self.send_json(HTTPStatus.UNAUTHORIZED, {"error": "Invalid or expired Google token."})
+                return
+            except Exception:
+                self.send_json(HTTPStatus.BAD_GATEWAY, {"error": "Could not verify token with Google. Please try again."})
+                return
+
+            iss_ok = g_payload.get("iss") in ("accounts.google.com", "https://accounts.google.com")
+            aud_ok = g_payload.get("aud") == client_id
+            try:
+                exp_ok = int(g_payload.get("exp", 0)) > int(time.time())
+            except (TypeError, ValueError):
+                exp_ok = False
+            verified = str(g_payload.get("email_verified", "")).lower() == "true"
+            email = str(g_payload.get("email", "")).strip().lower()
+            sub = str(g_payload.get("sub", "")).strip()
+            if not (iss_ok and aud_ok and exp_ok and verified and email and sub):
+                self.send_json(HTTPStatus.UNAUTHORIZED, {"error": "Google account verification failed."})
+                return
+
+            now_iso = utc_now_iso()
+            action_label = "Signed in with Google"
+            with DB_LOCK:
+                conn = get_conn()
+                try:
+                    user_row = conn.execute(
+                        "SELECT id, username, display_name, role, created_at FROM users WHERE google_sub = ?",
+                        (sub,),
+                    ).fetchone()
+                    if not user_row:
+                        by_email = conn.execute(
+                            "SELECT id, username, display_name, role, created_at FROM users WHERE LOWER(email) = ?",
+                            (email,),
+                        ).fetchone()
+                        if by_email:
+                            conn.execute(
+                                "UPDATE users SET google_sub = ?, email = ? WHERE id = ?",
+                                (sub, email, by_email["id"]),
+                            )
+                            user_row = by_email
+                    if not user_row:
+                        raw_base = re.sub(r"[^A-Za-z0-9 ._-]", "", str(g_payload.get("name") or email.split("@")[0] or "User"))
+                        raw_base = re.sub(r"\s+", " ", raw_base).strip()[:20]
+                        base_name = raw_base if len(raw_base) >= 2 else "Google User"
+                        display_name = base_name
+                        suffix = 2
+                        while conn.execute("SELECT 1 FROM users WHERE username = ?", (display_name,)).fetchone():
+                            tail = f" {suffix}"
+                            suffix += 1
+                            display_name = base_name[: max(2, 24 - len(tail))] + tail
+                        u_cnt = conn.execute("SELECT COUNT(*) FROM users").fetchone()[0]
+                        role = "admin" if u_cnt == 0 else "viewer"
+                        salt_hex, pw_hash = hash_password(secrets.token_hex(32))
+                        cur = conn.execute(
+                            """
+                            INSERT INTO users (username, display_name, password_salt, password_hash, created_at, role, email, google_sub)
+                            VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+                            """,
+                            (display_name, display_name, salt_hex, pw_hash, now_iso, role, email, sub),
+                        )
+                        user_row = conn.execute(
+                            "SELECT id, username, display_name, role, created_at FROM users WHERE id = ?",
+                            (cur.lastrowid,),
+                        ).fetchone()
+                        action_label = "Registered via Google"
+                    token = create_session(conn, user_row["id"], remember)
+                    log_auth_event(conn, user_row["id"], user_row["display_name"], action_label, now_iso)
+                    conn.commit()
+                finally:
+                    conn.close()
+
+            broadcast_event("log", {"by": user_row["display_name"], "action": action_label})
+            self.send_json(
+                HTTPStatus.OK,
+                {"user": serialize_user(user_row), "hasUsers": True},
+                extra_headers=[("Set-Cookie", self.make_session_cookie(token, remember))],
+            )
             return
 
         if path == "/api/auth/logout":
