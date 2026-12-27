@@ -8,7 +8,7 @@ on:
     paths:
       - "android-app/**"
       - ".github/workflows/build-android.yml"
-      - "benzofury-logo.png"
+      - "public/benzofury-logo.png"
 
 permissions:
   contents: write

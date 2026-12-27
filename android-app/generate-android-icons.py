@@ -5,7 +5,7 @@ from pathlib import Path
 from PIL import Image, ImageDraw
 
 ROOT = Path(__file__).resolve().parent
-LOGO_PATH = ROOT.parent / "benzofury-logo.png"
+LOGO_PATH = ROOT.parent / "public" / "benzofury-logo.png"
 RES_DIR = ROOT / "android" / "app" / "src" / "main" / "res"
 BG_HEX = "#05090f"
 BG_RGBA = (5, 9, 15, 255)

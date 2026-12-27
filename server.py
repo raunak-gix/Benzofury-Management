@@ -33,8 +33,10 @@ import ai_coach
 
 BASE_DIR = Path(__file__).resolve().parent
 ai_coach.load_local_env(BASE_DIR)
-INDEX_PATH = BASE_DIR / "index.html"
-LOGO_PATH = BASE_DIR / "benzofury-logo.png"
+DIST_DIR = BASE_DIR / "dist"
+PUBLIC_DIR = BASE_DIR / "public"
+INDEX_PATH = DIST_DIR / "index.html" if (DIST_DIR / "index.html").is_file() else BASE_DIR / "index.html"
+LOGO_PATH = PUBLIC_DIR / "benzofury-logo.png" if (PUBLIC_DIR / "benzofury-logo.png").is_file() else BASE_DIR / "benzofury-logo.png"
 DATA_DIR = BASE_DIR / "data"
 DB_PATH = DATA_DIR / "tactical_studio.db"
 PRACTICE_PHOTOS_DIR = DATA_DIR / "practice-photos"
@@ -828,11 +830,12 @@ class TacticalStudioHandler(BaseHTTPRequestHandler):
         path = urlparse(self.path).path
 
         if path in ("/benzofury-logo.png", "/favicon.ico"):
-            if not LOGO_PATH.is_file():
+            logo_file = (DIST_DIR / "benzofury-logo.png") if (DIST_DIR / "benzofury-logo.png").is_file() else LOGO_PATH
+            if not logo_file.is_file():
                 self.send_response(HTTPStatus.NO_CONTENT)
                 self.end_headers()
                 return
-            body = LOGO_PATH.read_bytes()
+            body = logo_file.read_bytes()
             self.send_response(HTTPStatus.OK)
             self.send_header("Content-Type", "image/png")
             self.send_header("Content-Length", str(len(body)))
@@ -842,8 +845,37 @@ class TacticalStudioHandler(BaseHTTPRequestHandler):
             self.wfile.write(body)
             return
 
+        if path.startswith("/assets/"):
+            rel = path[len("/assets/"):]
+            if ".." in rel or "/" in rel or "\\" in rel or not re.match(r"^[a-zA-Z0-9._-]+$", rel):
+                self.send_json(HTTPStatus.BAD_REQUEST, {"error": "Invalid asset path."})
+                return
+            asset_path = DIST_DIR / "assets" / rel
+            if not asset_path.is_file():
+                self.send_json(HTTPStatus.NOT_FOUND, {"error": "Asset not found."})
+                return
+            ext = asset_path.suffix.lower()
+            ctype = (
+                "application/javascript; charset=utf-8" if ext == ".js"
+                else "text/css; charset=utf-8" if ext == ".css"
+                else "image/svg+xml" if ext == ".svg"
+                else "image/png" if ext == ".png"
+                else "image/jpeg" if ext in (".jpg", ".jpeg")
+                else "application/octet-stream"
+            )
+            body = asset_path.read_bytes()
+            self.send_response(HTTPStatus.OK)
+            self.send_header("Content-Type", ctype)
+            self.send_header("Content-Length", str(len(body)))
+            self.send_header("Cache-Control", "public, max-age=31536000, immutable")
+            self.send_header("X-Content-Type-Options", "nosniff")
+            self.end_headers()
+            self.wfile.write(body)
+            return
+
         if path in ("/splash.mp4", "/splash-mobile.mp4"):
-            splash_path = BASE_DIR / path.lstrip("/")
+            rel_name = path.lstrip("/")
+            splash_path = (DIST_DIR / rel_name) if (DIST_DIR / rel_name).is_file() else (PUBLIC_DIR / rel_name)
             if not splash_path.is_file():
                 self.send_json(HTTPStatus.NOT_FOUND, {"error": "Splash video not found."})
                 return
@@ -919,7 +951,7 @@ class TacticalStudioHandler(BaseHTTPRequestHandler):
             if not re.match(r"^[a-zA-Z0-9_-]+\.(?:jpg|jpeg|png|webp)$", fname):
                 self.send_json(HTTPStatus.BAD_REQUEST, {"error": "Invalid photo filename."})
                 return
-            photo_path = BASE_DIR / "players-photos" / fname
+            photo_path = (DIST_DIR / "players-photos" / fname) if (DIST_DIR / "players-photos" / fname).is_file() else (PUBLIC_DIR / "players-photos" / fname)
             if not photo_path.is_file():
                 self.send_json(HTTPStatus.NOT_FOUND, {"error": "Photo not found."})
                 return
@@ -936,7 +968,7 @@ class TacticalStudioHandler(BaseHTTPRequestHandler):
             return
 
         if path == "/manifest.webmanifest":
-            manifest_path = BASE_DIR / "manifest.webmanifest"
+            manifest_path = (DIST_DIR / "manifest.webmanifest") if (DIST_DIR / "manifest.webmanifest").is_file() else (PUBLIC_DIR / "manifest.webmanifest")
             if not manifest_path.is_file():
                 self.send_json(HTTPStatus.NOT_FOUND, {"error": "Not found."})
                 return
@@ -951,7 +983,7 @@ class TacticalStudioHandler(BaseHTTPRequestHandler):
             return
 
         if path == "/sw.js":
-            sw_path = BASE_DIR / "sw.js"
+            sw_path = (DIST_DIR / "sw.js") if (DIST_DIR / "sw.js").is_file() else (PUBLIC_DIR / "sw.js")
             if not sw_path.is_file():
                 self.send_json(HTTPStatus.NOT_FOUND, {"error": "Not found."})
                 return
@@ -972,7 +1004,8 @@ class TacticalStudioHandler(BaseHTTPRequestHandler):
             "/icons/icon-maskable-512.png",
             "/icons/apple-touch-icon.png",
         ):
-            icon_path = BASE_DIR / path.lstrip("/")
+            rel_icon = path.lstrip("/")
+            icon_path = (DIST_DIR / rel_icon) if (DIST_DIR / rel_icon).is_file() else (PUBLIC_DIR / rel_icon)
             if not icon_path.is_file():
                 self.send_json(HTTPStatus.NOT_FOUND, {"error": "Not found."})
                 return
@@ -987,10 +1020,11 @@ class TacticalStudioHandler(BaseHTTPRequestHandler):
             return
 
         if path in ("/", "/index.html"):
-            if not INDEX_PATH.is_file():
+            index_file = (DIST_DIR / "index.html") if (DIST_DIR / "index.html").is_file() else INDEX_PATH
+            if not index_file.is_file():
                 self.send_json(HTTPStatus.NOT_FOUND, {"error": "index.html not found."})
                 return
-            body = INDEX_PATH.read_bytes()
+            body = index_file.read_bytes()
             self.send_response(HTTPStatus.OK)
             self.send_header("Content-Type", "text/html; charset=utf-8")
             self.send_header("Content-Length", str(len(body)))

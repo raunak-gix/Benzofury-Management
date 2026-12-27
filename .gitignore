@@ -1,5 +1,5 @@
 # Local database & session data (contains user accounts and session tokens)
-data/
+/data/
 *.db
 *.db-wal
 *.db-shm
@@ -12,6 +12,10 @@ __pycache__/
 # Environment / local secrets
 .env
 .env.*
+
+# Node / Vite build outputs
+node_modules/
+dist/
 
 # Capacitor / Android & iOS generated build outputs
 android-app/node_modules/

@@ -1,0 +1,366 @@
+    /* ================= SET-PIECE, REPLAY, MATCHUP, LIVE MATCHDAY & WA CARD ================= */
+    body.page-archive .matchday-section { display: none; }
+
+    .tactical-mini-bar {
+      display: flex;
+      flex-direction: column;
+      gap: 7px;
+      margin-bottom: 10px;
+      padding: 8px 10px;
+      border-radius: 12px;
+      background: rgba(6, 13, 24, 0.72);
+      border: 1px solid rgba(255, 255, 255, 0.08);
+    }
+
+    .mini-bar-row {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      flex-wrap: wrap;
+    }
+
+    .mini-bar-label {
+      font-size: 10px;
+      font-weight: 800;
+      letter-spacing: 0.08em;
+      text-transform: uppercase;
+      color: #7dd3fc;
+      margin-right: 4px;
+      white-space: nowrap;
+    }
+
+    .sp-chip, .rf-chip {
+      height: 26px;
+      padding: 0 9px;
+      border-radius: 999px;
+      font-size: 11px;
+      font-weight: 700;
+      border: 1px solid rgba(255, 255, 255, 0.12);
+      background: rgba(255, 255, 255, 0.04);
+      color: var(--text-secondary);
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      white-space: nowrap;
+      transition: all 0.14s ease;
+    }
+    .sp-chip:hover, .rf-chip:hover {
+      background: rgba(56, 189, 248, 0.14);
+      color: #f0f9ff;
+      border-color: rgba(56, 189, 248, 0.35);
+    }
+    .sp-chip.is-active, .rf-chip.is-active {
+      background: rgba(56, 189, 248, 0.22);
+      border-color: rgba(56, 189, 248, 0.58);
+      color: #e0f2fe;
+    }
+    .rf-chip .rf-del {
+      font-size: 11px;
+      opacity: 0.65;
+      margin-left: 2px;
+      cursor: pointer;
+    }
+    .rf-chip .rf-del:hover { color: #fb7185; opacity: 1; }
+
+    .replay-btn {
+      height: 27px;
+      padding: 0 10px;
+      border-radius: 8px;
+      font-size: 11px;
+      font-weight: 800;
+      border: 1px solid rgba(56, 189, 248, 0.35);
+      background: rgba(56, 189, 248, 0.12);
+      color: #bae6fd;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      white-space: nowrap;
+    }
+    .replay-btn:hover { background: rgba(56, 189, 248, 0.22); color: #fff; }
+    .replay-btn.is-playing {
+      background: rgba(16, 212, 142, 0.2);
+      border-color: rgba(16, 212, 142, 0.5);
+      color: #6ee7b7;
+    }
+    .replay-speed {
+      height: 27px;
+      border-radius: 8px;
+      border: 1px solid rgba(255, 255, 255, 0.12);
+      background: rgba(0, 0, 0, 0.3);
+      color: var(--text-primary);
+      font-size: 11px;
+      font-weight: 700;
+      padding: 0 6px;
+    }
+
+    /* Draggable Football Token */
+    .ball-token {
+      position: absolute;
+      width: 24px;
+      height: 24px;
+      transform: translate(-50%, -50%);
+      z-index: 16;
+      cursor: grab;
+      touch-action: none;
+      filter: drop-shadow(0 3px 5px rgba(0, 0, 0, 0.65));
+      display: none;
+      user-select: none;
+    }
+    .pitch.show-ball .ball-token { display: block; }
+    .ball-token:active { cursor: grabbing; transform: translate(-50%, -50%) scale(1.14); }
+    .pitch.is-replaying .player-token,
+    .pitch.is-replaying .ball-token {
+      transition: left 0.72s cubic-bezier(0.22, 1, 0.36, 1), top 0.72s cubic-bezier(0.22, 1, 0.36, 1);
+    }
+
+    /* Opponent Matchup Overlay Layer (#4) */
+    .matchup-layer {
+      position: absolute;
+      inset: 0;
+      z-index: 10;
+      pointer-events: none;
+      display: none;
+    }
+    .pitch.show-matchup .matchup-layer { display: block; }
+    .mu-token {
+      position: absolute;
+      transform: translate(-50%, -50%);
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 2px;
+      opacity: 0.9;
+    }
+    .mu-disc {
+      width: 26px;
+      height: 26px;
+      border-radius: 999px;
+      background: linear-gradient(145deg, #be123c, #881337);
+      border: 2px dashed rgba(254, 205, 211, 0.85);
+      color: #fff1f2;
+      font-size: 8px;
+      font-weight: 800;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      box-shadow: 0 4px 10px rgba(0, 0, 0, 0.5);
+    }
+    .mu-tag {
+      font-size: 8px;
+      font-weight: 700;
+      color: #fecdd3;
+      background: rgba(15, 6, 10, 0.82);
+      padding: 1px 4px;
+      border-radius: 4px;
+      white-space: nowrap;
+    }
+
+    /* Live Matchday Mode Section (#5) */
+    .matchday-section {
+      margin-top: 16px;
+    }
+    .matchday-card {
+      padding: 16px 18px;
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+    }
+    .md-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      flex-wrap: wrap;
+    }
+    .md-title-wrap {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+    .md-title {
+      font-size: 13px;
+      font-weight: 800;
+      letter-spacing: 0.08em;
+      text-transform: uppercase;
+      color: #6ee7b7;
+    }
+    .md-scoreboard {
+      display: grid;
+      grid-template-columns: 1fr auto 1fr;
+      align-items: center;
+      gap: 12px;
+      padding: 14px 16px;
+      border-radius: 14px;
+      background: linear-gradient(135deg, rgba(2, 132, 199, 0.14), rgba(15, 23, 42, 0.88) 50%, rgba(225, 29, 72, 0.14));
+      border: 1px solid rgba(255, 255, 255, 0.1);
+    }
+    .md-team {
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+    }
+    .md-team.right { align-items: flex-end; text-align: right; }
+    .md-team-name {
+      font-size: 14px;
+      font-weight: 800;
+      color: #f8fafc;
+    }
+    .md-score-row {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+    .md-score {
+      font-size: 32px;
+      font-weight: 900;
+      font-variant-numeric: tabular-nums;
+      color: #fff;
+      line-height: 1;
+    }
+    .md-score-btn {
+      width: 26px;
+      height: 26px;
+      border-radius: 7px;
+      border: 1px solid rgba(255, 255, 255, 0.16);
+      background: rgba(255, 255, 255, 0.08);
+      color: #f8fafc;
+      font-weight: 800;
+      cursor: pointer;
+    }
+    .md-clock-box {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 4px;
+      min-width: 120px;
+    }
+    .md-clock {
+      font-size: 26px;
+      font-weight: 900;
+      font-variant-numeric: tabular-nums;
+      color: #38bdf8;
+      letter-spacing: 0.04em;
+    }
+    .md-period {
+      font-size: 10px;
+      font-weight: 800;
+      letter-spacing: 0.08em;
+      text-transform: uppercase;
+      padding: 2px 8px;
+      border-radius: 999px;
+      background: rgba(16, 212, 142, 0.16);
+      border: 1px solid rgba(16, 212, 142, 0.36);
+      color: #6ee7b7;
+    }
+    .md-controls {
+      display: flex;
+      gap: 7px;
+      flex-wrap: wrap;
+      align-items: center;
+    }
+    .md-event-bar {
+      display: grid;
+      grid-template-columns: 1.2fr 1.2fr auto;
+      gap: 8px;
+      align-items: center;
+    }
+    .md-event-btns {
+      display: flex;
+      gap: 6px;
+      flex-wrap: wrap;
+    }
+    .md-ev-btn {
+      height: 34px;
+      padding: 0 11px;
+      border-radius: 8px;
+      border: 1px solid rgba(255, 255, 255, 0.14);
+      background: rgba(255, 255, 255, 0.06);
+      color: #f8fafc;
+      font-size: 11.5px;
+      font-weight: 800;
+      cursor: pointer;
+    }
+    .md-ev-btn.goal { border-color: rgba(16, 212, 142, 0.5); background: rgba(16, 212, 142, 0.14); color: #6ee7b7; }
+    .md-ev-btn.assist { border-color: rgba(56, 189, 248, 0.45); background: rgba(56, 189, 248, 0.12); color: #7dd3fc; }
+    .md-ev-btn.yellow { border-color: rgba(250, 204, 21, 0.5); background: rgba(250, 204, 21, 0.14); color: #fde047; }
+    .md-ev-btn.red { border-color: rgba(244, 63, 94, 0.5); background: rgba(244, 63, 94, 0.14); color: #fda4af; }
+    .md-ev-btn.sub { border-color: rgba(167, 139, 250, 0.45); background: rgba(167, 139, 250, 0.12); color: #ddd6fe; }
+
+    .md-feed {
+      list-style: none;
+      margin: 0;
+      padding: 0;
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+      max-height: 200px;
+      overflow-y: auto;
+    }
+    .md-feed-item {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      padding: 7px 11px;
+      border-radius: 9px;
+      background: rgba(0, 0, 0, 0.25);
+      border: 1px solid rgba(255, 255, 255, 0.06);
+      font-size: 12px;
+      color: var(--text-primary);
+    }
+    .md-feed-min {
+      font-weight: 800;
+      color: #38bdf8;
+      min-width: 34px;
+      font-variant-numeric: tabular-nums;
+    }
+
+    @media (max-width: 780px) {
+      .md-event-bar { grid-template-columns: 1fr; }
+      .md-scoreboard { grid-template-columns: 1fr; text-align: center; }
+      .md-team, .md-team.right { align-items: center; text-align: center; }
+    }
+
+    /* WhatsApp Matchday Card Modal (#7) */
+    .wa-modal-backdrop {
+      position: fixed;
+      inset: 0;
+      z-index: 1050;
+      background: rgba(2, 6, 14, 0.8);
+      display: none;
+      align-items: center;
+      justify-content: center;
+      padding: 16px;
+    }
+    .wa-modal-backdrop.is-open { display: flex; }
+    .wa-modal {
+      width: min(440px, 100%);
+      border-radius: 16px;
+      background: #08121f;
+      border: 1px solid rgba(56, 189, 248, 0.35);
+      box-shadow: 0 24px 60px rgba(0, 0, 0, 0.65);
+      padding: 18px;
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+    }
+    .wa-modal-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+    }
+    .wa-modal-title {
+      font-size: 14px;
+      font-weight: 800;
+      color: #f0f9ff;
+      letter-spacing: 0.04em;
+    }
+    .wa-btn-green {
+      background: linear-gradient(135deg, #10b981, #059669);
+      border: 1px solid rgba(52, 211, 153, 0.55);
+      color: #fff;
+    }
+    .wa-btn-green:hover { filter: brightness(1.08); }
+

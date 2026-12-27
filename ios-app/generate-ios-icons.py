@@ -8,7 +8,7 @@ from pathlib import Path
 from PIL import Image
 
 ROOT = Path(__file__).resolve().parent
-LOGO_PATH = ROOT.parent / "benzofury-logo.png"
+LOGO_PATH = ROOT.parent / "public" / "benzofury-logo.png"
 ASSETS_DIR = ROOT / "ios" / "App" / "App" / "Assets.xcassets"
 BG = (5, 9, 15)  # #05090f
 

@@ -1,0 +1,170 @@
+    /* =================== FORMATION STRIP =================== */
+    .formation-strip {
+      padding: 14px 18px;
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+    }
+
+    .cat-tabs-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      flex-wrap: wrap;
+    }
+
+    .cat-tabs {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      flex-wrap: wrap;
+    }
+
+    .cat-tab {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 6px 12px;
+      border-radius: 999px;
+      font-size: 11px;
+      font-weight: 600;
+      letter-spacing: 0.02em;
+      color: var(--text-secondary);
+      border: 1px solid transparent;
+      background: rgba(255, 255, 255, 0.03);
+      transition: all 0.16s ease;
+    }
+
+    .cat-tab:hover {
+      color: var(--text-primary);
+      background: rgba(255, 255, 255, 0.07);
+    }
+
+    .cat-tab .count {
+      font-size: 10px;
+      opacity: 0.65;
+      font-variant-numeric: tabular-nums;
+    }
+
+    .cat-tab.is-active {
+      background: var(--text-primary);
+      color: #060a0e;
+      font-weight: 700;
+    }
+
+    .cat-tab[data-cat="Main"].is-active { background: var(--emerald); color: #031f33; }
+    .cat-tab[data-cat="Balanced"].is-active { background: var(--sky); color: #041c2c; }
+    .cat-tab[data-cat="Variations"].is-active { background: var(--indigo); color: #0d1030; }
+    .cat-tab[data-cat="Attacking"].is-active { background: var(--rose); color: #2b0610; }
+    .cat-tab[data-cat="Defensive"].is-active { background: var(--amber); color: #261a02; }
+
+    .kbd-hint {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      font-size: 11px;
+      color: var(--text-muted);
+    }
+
+    .kbd {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      padding: 1px 6px;
+      border-radius: 5px;
+      background: rgba(255, 255, 255, 0.06);
+      border: 1px solid var(--border);
+      font-size: 10px;
+      font-weight: 600;
+      color: var(--text-secondary);
+      font-family: var(--font-sans);
+    }
+
+    .formation-rail {
+      display: flex;
+      gap: 10px;
+      overflow-x: auto;
+      padding-bottom: 4px;
+      scroll-snap-type: x proximity;
+    }
+
+    .formation-card {
+      flex: 0 0 auto;
+      min-width: 116px;
+      padding: 8px 10px;
+      border-radius: 12px;
+      background: rgba(255, 255, 255, 0.03);
+      border: 1px solid var(--border);
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 6px;
+      scroll-snap-align: start;
+      transition: all 0.18s ease;
+      position: relative;
+      overflow: hidden;
+    }
+
+    .formation-card:hover {
+      background: rgba(255, 255, 255, 0.07);
+      border-color: var(--border-strong);
+      transform: translateY(-2px);
+    }
+
+    .formation-card.is-active {
+      background: linear-gradient(180deg, rgba(56, 189, 248, 0.16) 0%, rgba(56, 189, 248, 0.06) 100%);
+      border-color: var(--emerald);
+      box-shadow: 0 0 0 1px rgba(56, 189, 248, 0.25), 0 8px 24px rgba(56, 189, 248, 0.2);
+    }
+
+    .mini-pitch {
+      width: 58px;
+      height: 74px;
+      border-radius: 6px;
+      background: linear-gradient(180deg, #0e4425 0%, #11522d 50%, #0d3d22 100%);
+      border: 1px solid rgba(255, 255, 255, 0.14);
+      position: relative;
+    }
+
+    .mini-pitch svg {
+      width: 100%;
+      height: 100%;
+      display: block;
+    }
+
+    .fc-name {
+      font-family: var(--font-display);
+      font-size: 15px;
+      font-weight: 700;
+      letter-spacing: 0.03em;
+      color: var(--text-primary);
+      line-height: 1.05;
+      text-align: center;
+      white-space: nowrap;
+    }
+
+    .fc-tag {
+      font-size: 9px;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.08em;
+      padding: 1px 6px;
+      border-radius: 99px;
+      border: 1px solid transparent;
+    }
+
+    .cat-Main { color: var(--emerald); background: var(--emerald-dim); border-color: var(--emerald-border); }
+    .cat-Balanced { color: var(--sky); background: var(--sky-dim); border-color: var(--sky-border); }
+    .cat-Variations { color: var(--indigo); background: var(--indigo-dim); border-color: var(--indigo-border); }
+    .cat-Attacking { color: var(--rose); background: var(--rose-dim); border-color: var(--rose-border); }
+    .cat-Defensive { color: var(--amber); background: var(--amber-dim); border-color: var(--amber-border); }
+
+    /* =================== MAIN WORKSPACE =================== */
+    .workspace {
+      display: grid;
+      grid-template-columns: minmax(0, 1.32fr) minmax(340px, 0.92fr);
+      gap: 18px;
+      align-items: start;
+    }
+
